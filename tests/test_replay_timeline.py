@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from test_rawimu_live import ROOT, live, session, reference_crc
+from tk_test_case import TkTestCase
 
 
 class ReplayIndexTests(unittest.TestCase):
@@ -143,7 +144,7 @@ class ReplayIndexTests(unittest.TestCase):
                 s.close_analysis()
 
 
-class ReplayTimelineGuiTests(unittest.TestCase):
+class ReplayTimelineGuiTests(TkTestCase):
     def setUp(self):
         self.root = tk.Tk()
         self.root.withdraw()

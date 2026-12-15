@@ -3,6 +3,7 @@ from pathlib import Path
 import unittest
 
 from test_rawimu_live import ROOT
+from tk_test_case import TkTestCase
 
 sys.path.insert(0, str(ROOT / 'src'))
 sys.path.insert(0, str(ROOT / '.vendor'))
@@ -72,7 +73,7 @@ class DetailedMeshTests(unittest.TestCase):
         self.assertGreater(model['bounds'][1][0], 1.8)
 
 
-class OpenGLF22Tests(unittest.TestCase):
+class OpenGLF22Tests(TkTestCase):
     @staticmethod
     def view_class():
         if sys.platform.startswith('darwin'):

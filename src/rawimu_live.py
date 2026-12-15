@@ -844,10 +844,11 @@ class Attitude(object):
 class Session(object):
     """共享状态：环形缓冲 + 统计 + 校准"""
 
-    def __init__(self, cfg, formats=None):
+    def __init__(self, cfg, formats=None, *, archive_samples=True):
         self.cfg = cfg
         self.lock = threading.RLock()
         from performance_data import SampleArchive
+        self.archive_samples = archive_samples
         self.analysis_archive = SampleArchive()
         self.analysis_cfg = copy.deepcopy(cfg)
         self.analysis_revision = 0
@@ -1009,7 +1010,8 @@ class Session(object):
         if self._plot_origin is None:
             self._plot_origin = tRel
 
-        self.analysis_archive.append(smp, raw_interval_ms / 1000., self.analysis_cfg, self.analysis_revision)
+        if self.archive_samples:
+            self.analysis_archive.append(smp, raw_interval_ms / 1000., self.analysis_cfg, self.analysis_revision)
         raw_values = [v*self.analysis_cfg['gyro_lsb'] for v in smp['gyr_raw']]
         raw_values += [v*self.analysis_cfg['accel_lsb'] for v in smp['acc_raw']]
         self.raw_comparison.append((tAbs if smp['week'] > 0 else float('nan'), *raw_values))
@@ -3294,7 +3296,8 @@ def run_selftest(cfg, path, truth=None, dump_unknown=False):
     from contextlib import ExitStack
 
     cfg = dict(cfg, auto_bias=False, auto_accel_scale=False)
-    sess = Session(cfg)
+    # Batch self-tests stream the file once and never open the static analysis window.
+    sess = Session(cfg, archive_samples=False)
     errors = [0.0, 0.0, 0.0]
     compared = [0]
     t0 = time.monotonic()
@@ -3372,6 +3375,9 @@ def run_selftest(cfg, path, truth=None, dump_unknown=False):
              parser.n_text, sess.n_imu, parser.n_drop))
     print("报文格式统计: %s   ASCII 行 %d（CRC错 %d）"
           % (fmt_text(parser.fmt_counts), parser.n_text, parser.n_text_crc_bad))
+    if parser.n_gpimu or parser.n_gpimu_crc_bad or parser.n_gpimu_malformed:
+        print("GPIMU %d 帧（校验错 %d，格式错 %d）" % (
+            parser.n_gpimu, parser.n_gpimu_crc_bad, parser.n_gpimu_malformed))
     if parser.text_unknown:
         print("未识别 ASCII 前缀: %s" % ", ".join(parser.text_unknown))
     if dump_unknown:
@@ -3381,6 +3387,12 @@ def run_selftest(cfg, path, truth=None, dump_unknown=False):
         print("未识别 ID: %s" % ", ".join("0x%04X" % u[0] for u in parser.unknown))
     print("解析耗时 %.2f s（%.1f MB/s）" % (dt, parser.n_bytes / 1048576.0 / max(1e-6, dt)))
     if not sess.n_imu:
+        if sess.gpimu.total:
+            if truth:
+                print("自检失败: 姿态真值对比需要 RAWIMU 数据")
+                return 2
+            print("仅 GPIMU 数据，时长 %.3f s，无 RAWIMU 姿态解算" % sess.gpimu.elapsed)
+            return 0
         print("自检失败: 未解析到有效 IMU 数据")
         return 2
     print("时长 %.1f s  平均帧间隔 %.3f ms  温度 %.2f C  平均|a| %.3f m/s2"

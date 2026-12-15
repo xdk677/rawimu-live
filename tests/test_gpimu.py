@@ -1,6 +1,9 @@
+from contextlib import redirect_stdout
+import io
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 from test_rawimu_live import ROOT, live, session
@@ -19,6 +22,26 @@ def gp_line(stamp=100., count=13, gyro=(6553600, -6553600, -4325376),
 
 
 class GPIMUDataTests(unittest.TestCase):
+    def test_selftest_accepts_gpimu_only_but_requires_rawimu_for_attitude_truth(self):
+        with tempfile.TemporaryDirectory() as folder, redirect_stdout(io.StringIO()) as output:
+            path = Path(folder) / 'gp.dat'
+            path.write_bytes(gp_line() + gp_line(100.01))
+            self.assertEqual(live.run_selftest(live.DEFAULT_CFG, str(path)), 0)
+            self.assertIn('GPIMU 2', output.getvalue())
+            truth = Path(folder) / 'truth.csv'
+            truth.write_text('time,roll,pitch,yaw\n0,0,0,0\n')
+            self.assertEqual(live.run_selftest(live.DEFAULT_CFG, str(path), str(truth)), 2)
+            path.write_bytes(gp_line().replace(b'100.', b'101.', 1))
+            self.assertEqual(live.run_selftest(live.DEFAULT_CFG, str(path)), 2)
+
+    def test_mixed_selftest_counts_both_streams_without_writing_analysis_cache(self):
+        with patch('performance_data.tempfile.TemporaryFile') as temporary, redirect_stdout(io.StringIO()) as output:
+            result = live.run_selftest(live.DEFAULT_CFG, str(ROOT / 'examples/gpimu_test.dat'))
+        self.assertEqual(result, 0)
+        temporary.assert_not_called()
+        self.assertIn('IMU 帧 1200', output.getvalue())
+        self.assertIn('GPIMU 1200', output.getvalue())
+
     def test_mixed_fixture_replay_retains_raw_timeline_and_exact_epoch_comparison(self):
         from gpimu_data import convert_rows, match_rawimu
         s = session()

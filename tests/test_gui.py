@@ -6,9 +6,10 @@ import tempfile
 from pathlib import Path
 
 from test_rawimu_live import ROOT, live
+from tk_test_case import TkTestCase
 
 
-class GuiTests(unittest.TestCase):
+class GuiTests(TkTestCase):
     def setUp(self):
         self.root = tk.Tk()
         self.root.withdraw()

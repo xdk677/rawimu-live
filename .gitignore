@@ -10,6 +10,13 @@ venv/
 build/
 dist/
 Recordings/
+*.dat
+.cache/
+docs/diagnostics/
+/docs/superpowers/plans/
+/live*.png
+/status_crop.png
+/wb*.png
 dist_dir/
 *.spec
 

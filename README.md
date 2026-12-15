@@ -1,6 +1,6 @@
-# RAWIMU Live Viewer
+# RAWIMU Workbench
 
-北云/NovAtel 风格 **RAWIMU / RAWIMUSX** 二进制报文的**串口实时解析 + 三维姿态显示**工具。
+通过串口、TCP 客户端、TCP 服务端或 UDP 接收 IMU 数据，支持姿态监测、数据完整性检查、GPIMU 对比、DAT 录制回放和静态性能分析。Windows 用户请先看[交付说明](RELEASE.md)。
 
 Python / Tkinter 界面，OpenGL 渲染带纹理的 F-22 三维模型，不依赖 matplotlib，可打包成 exe；另附 MATLAB 实现。
 
@@ -10,9 +10,9 @@ Python / Tkinter 界面，OpenGL 渲染带纹理的 F-22 三维模型，不依�
 
 ## 特性
 
-- **串口实时**：波特率可配（默认 460800），断线/占用有明确提示
+- **串口实时**支持自选端口与波特率。无参数启动时自动连接 COM48，使用 921600 和 M22P 预设。加 `--no-autostart` 可手动连接。
 - **报文解析**：自动找 `AA 44 12/13` 同步头、长度字段、CRC32 校验（设备用的是“初值 0、末尾不取反”的非标准 CRC）
-- **四种 IMU 报文**：二进制 `RAWIMU (0x010C)`、`RAWIMUSX (0x05B6)`；ASCII `#RAWIMUA`、`#RAWIMUSB`；新增格式只需改 JSON
+- **IMU 报文**包括二进制 `RAWIMU (0x010C)`、`RAWIMUSX (0x05B6)` 和 ASCII `#RAWIMUA`、`#RAWIMUSB`、`#RAWIMUXA`、`$GPIMU`。
 - **姿态解算**：陀螺四元数积分（主体）+ 可选重力慢修正（互补滤波，只修 roll/pitch，**永不修 yaw**）
 - **自动标定**：开机静止段自动估陀螺零偏、并把静止 |a| 归一到 9.80665
 - **快速对准**：开局静止 0.3 s 直接用重力定 roll/pitch（原来要 5~6 s 才收敛）；运动中也用自适应增益，误差大时临时加快
@@ -31,7 +31,7 @@ Python / Tkinter 界面，OpenGL 渲染带纹理的 F-22 三维模型，不依�
 
 ```bash
 pip install -r requirements.txt          # 串口、numpy、Pillow、PyOpenGL 与 pyopengltk
-python src/rawimu_live.py                # 启动后在界面里选端口/波特率 → 打开
+python src/rawimu_live.py --no-autostart # 手动选择数据源后连接
 ```
 
 macOS 上无需安装 PyObjC 或额外图形库。程序使用系统 `OpenGL.framework`
@@ -57,10 +57,11 @@ python src/rawimu_live.py --selftest --replay examples/rawimu_test.dat \
 ### 2. 打包成 exe
 
 ```bat
+python -m pip install pyinstaller
 build_exe.bat
 ```
 
-默认仅生成目录版，运行 `build_exe.bat onefile` 可额外生成单文件版。
+首次构建在 `dist/release/` 下生成目录版和 ZIP。再次构建使用 `release_2`、`release_3` 等新目录，保留旧版本和录制文件。运行 `build_exe.bat onefile` 可额外生成单文件版。
 
 （用 PyInstaller，产物在 `dist\`。**建议用文件夹版**：单文件版每次启动要解压到 `%TEMP%`，
 部分单位的安全软件会拦，报 `cannot create temporary directory`。）
@@ -182,7 +183,7 @@ python tests/preview_axis_analysis.py --compact --output-dir YOUR_OUTPUT_DIR
 
 点击“单独载入文件…”可在后台读取 `.dat / .bin / .log / .txt`，保留完整GP历史和RAW对比数据，不改变实时串口或主回放。文件位置滑块选择查看时段，主窗口的时间窗长度用于截取可见范围；切换主数据源不清空独立文件。点击“跟随当前数据”返回当前流。“导出当前窗CSV…”只导出可见GP窗口，包括型号、时间、采样数、温度、六轴物理量、匹配RAW值及时间偏差。
 
-GP型号独立于RAW型号，支持M1633、M21和M22；GP使用MATLAB定义的XYZ轴，不重复套用RAW的Y取反或自动标定。M1633/M21陀螺比例为1/(100·65536)deg/s/LSB；M22的Z轴为−1/(16896·256)。M1633加速度比例为1/(200·65536)，M21/M22为9.80665/(2000·65536)m/s²/LSB。温度M1633为raw/100，M21为raw/256+25，M22按MATLAB组合型号规则将低16位解释为有符号数后除128。
+GP 型号独立于 RAW 型号，支持 M1633、M21、M22 和 M22P。GP 使用 MATLAB 定义的 XYZ 轴，不重复套用 RAW 的 Y 取反或自动标定。各型号的陀螺、加速度和温度换算系数见[协议说明](docs/protocol.md)。
 
 当前支持带GPS周、周内秒和温度的GPIMU32格式（18/19个逗号字段），六轴和温度为8位十六进制，独立校验2位XOR；不通过校验或字段不足分别计数并拒绝入图。旧布局/16位格式不猜测换算。协议与源码依据见 [docs/protocol.md](docs/protocol.md)。
 
@@ -229,7 +230,7 @@ Allan采用相邻重叠m样本均值之差的平方平均再除以2，有效项�
 
 时间检查把大于2%的间隔偏差与真正不连续区分显示。连续模式要求逐帧计数完整，所有正向间隔相对中位周期偏差不超过10%（最小绝对容差2µs），且累计设备时间相对平均周期网格的最大偏离不超过一个周期的25%（最小2µs）。严格模式保留2%间隔门限，并同样检查累计偏离。这些是软件的工程接受门限，普通Allan仍以等间隔序列为基础；连续模式明确标为近似，不修改测值、不插值、不删掉或拼接缺口。10秒平滑按实际时间窗口计算，小抖动不再反复重置平滑窗口，真正不连续仍重置。
 
-可用 [时间间隔与 Allan 诊断脚本](tests/diagnose_allan_timing.py) 对自己的录制文件生成质量报告、六轴摘要和 Allan 曲线。
+可用[时间间隔与 Allan 诊断脚本](tests/diagnose_allan_timing.py)对录制文件生成质量报告、六轴摘要和 Allan 曲线。
 
 当前会话使用独立临时二进制缓存，保存轴映射后的原始计数与该次配置起始的固定标度换算结果，不混入姿态解算的自动去零偏/加速度归一化。显式型号配置变更会标记边界。缓存不受65秒显示历史限制，切换数据源/退出程序时释放；要长期保留数据仍需使用DAT或CSV录制。无效时间或超过10秒的超大设备时钟跳变按一个名义周期推进分析选择轴，原始间隔保留并触发质量检查。缓存错误会单独显示，采集继续。
 
@@ -323,8 +324,8 @@ DAT 是接收字节的原样保存，不添加文件头，不重新编码报文�
 - `order`：报文里的物理顺序
 - 未识别报文：`--selftest --dump-unknown` 会打印 ID/头长/体长/前 56 字节 hex，ASCII 会列出未识别前缀，照着填即可
 
-内置型号：`M1633 / M22 / M21`（M22 为 COM50 实机标定值，M21 同系列暂沿用）。
-内置格式：`RAWIMU`、`RAWIMUSX`（二进制）、`RAWIMUA`、`RAWIMUSB`（ASCII）。
+内置型号有 `M1633 / M21 / M22 / M22P`。M21 使用 B240 换算系数，M22 使用 COM50 实机标定值，M22P 对应 SMI980。
+内置格式有 `RAWIMU`、`RAWIMUSX`（二进制）和 `RAWIMUA`、`RAWIMUSB`、`RAWIMUXA`、`GPIMU`（ASCII）。
 
 ## 验证
 

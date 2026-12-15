@@ -2,9 +2,10 @@ import tkinter as tk
 import unittest
 
 from test_rawimu_live import live
+from tk_test_case import TkTestCase
 
 
-class NavigationTests(unittest.TestCase):
+class NavigationTests(TkTestCase):
     def setUp(self):
         self.root = tk.Tk()
         self.canvas = tk.Canvas(self.root, width=600, height=350)
@@ -18,6 +19,7 @@ class NavigationTests(unittest.TestCase):
 
     def tearDown(self):
         self.root.destroy()
+        self.owner = self.panel = self.canvas = None
 
     def wheel(self, state=0):
         self.canvas.event_generate('<MouseWheel>', x=300, y=160, delta=120, state=state)

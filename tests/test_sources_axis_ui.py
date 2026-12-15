@@ -7,9 +7,10 @@ from unittest.mock import patch
 
 from test_rawimu_live import ROOT, live
 from test_network_source import wait_for
+from tk_test_case import TkTestCase
 
 
-class SourceAndAxisUITests(unittest.TestCase):
+class SourceAndAxisUITests(TkTestCase):
     def setUp(self):
         self.root = tk.Tk()
         self.root.withdraw()
