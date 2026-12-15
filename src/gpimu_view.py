@@ -6,6 +6,7 @@ from pathlib import Path
 import queue
 import threading
 import tkinter as tk
+import workbench_theme as ui
 from tkinter import ttk, filedialog
 import weakref
 
@@ -41,34 +42,34 @@ class GPIMUView(object):
         self.summary_var = tk.StringVar(master=parent)
         self.compare_var = tk.StringVar(master=parent, value='按GPS时间匹配RAWIMU，不插值、不自动拟合标度。')
         self.cursor_var = tk.StringVar(master=parent, value='移动图中游标读取GPIMU原始字段与物理量')
-        bar = tk.Frame(parent, bg='white', padx=8, pady=5)
+        bar = ui.rounded(tk.Frame(parent, bg='white', padx=12, pady=8))
         bar.pack(fill='x')
         ttk.Button(bar, text='跟随当前数据', command=self.follow_current).pack(side='left')
-        self.load_button = ttk.Button(bar, text='单独载入文件…', command=self.load_file)
+        self.load_button = ttk.Button(bar, text=' 单独载入文件', image=ui.icon(app.root, 'folder'), compound='left', command=self.load_file)
         self.load_button.pack(side='left', padx=5)
         tk.Label(bar, text='GP型号', bg='white', fg=app.MUTED).pack(side='left', padx=(8, 4))
         model = ttk.Combobox(bar, textvariable=self.model_var, values=('自动',) + tuple(GP_MODELS), width=7, state='readonly')
         model.pack(side='left')
         model.bind('<<ComboboxSelected>>', lambda e: self._mark_dirty())
-        ttk.Button(bar, text='导出当前窗CSV…', command=self.export_csv).pack(side='right')
+        ttk.Button(bar, text='导出当前窗口 CSV', command=self.export_csv).pack(side='right')
         self.position_bar = tk.Frame(parent, bg='white', padx=8, pady=3)
         tk.Label(self.position_bar, text='文件位置(s)', bg='white', fg=app.MUTED).pack(side='left')
         self.position_scale = ttk.Scale(self.position_bar, from_=0, to=1, variable=self.position_var,
                                         command=lambda value: self._mark_dirty() if not self._updating_position else None)
         self.position_scale.pack(side='left', fill='x', expand=True, padx=8)
         self.status_label = tk.Label(parent, textvariable=self.status_var, bg=app.BG, fg=app.MUTED, anchor='w',
-                                    font=('Microsoft YaHei', 9), padx=8, pady=3)
+                                    font=ui.SMALL, padx=8, pady=3)
         self.status_label.pack(fill='x')
         tk.Label(parent, textvariable=self.summary_var, bg=app.BG, fg=app.INK, anchor='w',
-                 font=('Consolas', 9), padx=8).pack(fill='x')
+                 font=(ui.MONO, -12), padx=8).pack(fill='x')
         notebook = ttk.Notebook(parent)
-        notebook.pack(fill='both', expand=True, pady=3)
+        notebook.pack(fill='both', expand=True, pady=(6,0))
         self.notebook = notebook
         monitor = tk.Frame(notebook, bg=app.BG)
         compare = tk.Frame(notebook, bg=app.BG)
         details = tk.Frame(notebook, bg='white')
-        notebook.add(monitor, text='GPIMU监测')
-        notebook.add(compare, text='RAWIMU对比')
+        notebook.add(monitor, text='GPIMU 监测')
+        notebook.add(compare, text='RAWIMU 对比')
         notebook.add(details, text='原始字段 / 对比统计')
         notebook.bind('<<NotebookTabChanged>>', lambda e: self._mark_dirty())
 
@@ -79,11 +80,10 @@ class GPIMUView(object):
             for column in range(columns):
                 container.columnconfigure(column, weight=1, uniform='gp_cols')
             for index, (title, unit, span) in enumerate(specifications):
-                canvas = tk.Canvas(container, bg='white', width=100, height=100, highlightthickness=1,
-                                   highlightbackground='#cfd8e4')
-                canvas.grid(row=index//columns, column=index%columns, sticky='nsew', padx=2, pady=2)
+                canvas = ui.chart(container)
+                canvas.grid(row=index//columns, column=index%columns, sticky='nsew', padx=4, pady=4)
                 panel = plot_class(canvas, title, unit, ['GPIMU'] if compact else ['GPIMU', 'RAWIMU'],
-                                   colors=('#237db6', '#dc792f'), min_span=span)
+                                   colors=((ui.AXES[index % 3],) if compact and index >= 3 else ui.SIGNALS), min_span=span)
                 panel.compact_header = compact
                 panel.value_decimals = 5
                 canvas.bind('<Configure>', lambda e, p=panel: self._resize(e, p))
@@ -106,7 +106,7 @@ class GPIMUView(object):
         tolerance.bind('<Return>', lambda e: self._mark_dirty())
         ttk.Button(matchbar, text='更新匹配', command=self._mark_dirty).pack(side='left')
         tk.Label(compare, textvariable=self.compare_var, bg=app.BG, fg=app.INK,
-                 anchor='w', font=('Microsoft YaHei', 9), padx=6).pack(fill='x')
+                 anchor='w', font=ui.SMALL, padx=6).pack(fill='x')
         comparison_grid = tk.Frame(compare, bg=app.BG)
         comparison_grid.pack(fill='both', expand=True)
         self.compare_panels = make_panels(comparison_grid, specs[3:], 3, False)
@@ -116,14 +116,17 @@ class GPIMUView(object):
         self.fields.heading('value', text='原始值 / 解释')
         self.fields.column('field', width=210)
         self.fields.column('value', width=440)
+        fieldbar = ttk.Scrollbar(details, orient='vertical', command=self.fields.yview)
+        self.fields.configure(yscrollcommand=fieldbar.set)
+        fieldbar.pack(side='right', fill='y', padx=(0,6), pady=6)
         self.fields.pack(fill='both', expand=True, padx=8, pady=6)
         self.statistics = ttk.Treeview(details, columns=('axis', 'mean', 'std', 'pp', 'unit'), show='headings', height=6)
         for key, title in zip(('axis', 'mean', 'std', 'pp', 'unit'), ('轴', 'GP−RAW均值', '差值标准差', '差值峰峰值', '单位')):
             self.statistics.heading(key, text=title)
             self.statistics.column(key, width=110, anchor='e')
-        self.statistics.pack(fill='x', padx=8, pady=6)
+        self.statistics.pack(side='bottom', fill='x', padx=8, pady=6, before=fieldbar)
         tk.Label(parent, textvariable=self.cursor_var, bg='white', fg=app.INK, anchor='w',
-                 font=('Consolas', 9), padx=6, pady=3).pack(fill='x')
+                 font=(ui.MONO, -12), padx=8, pady=4).pack(side='bottom', fill='x', before=notebook)
         parent.bind('<Destroy>', self._destroyed, add='+')
         self._after = parent.after(100, self._poll)
 

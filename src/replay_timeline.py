@@ -6,6 +6,7 @@ from pathlib import Path
 import weakref
 import tkinter as tk
 from tkinter import ttk
+import workbench_theme as ui
 
 
 def file_signature(path):
@@ -110,7 +111,7 @@ class ReplayTimeline(object):
         self.dragging = False
         self.info = None
         tk.Label(self.frame, text='回放时间轴', bg='white', fg=app.INK,
-                 font=('Microsoft YaHei', 10, 'bold')).pack(side='left', padx=(0, 10))
+                 font=ui.BOLD).pack(side='left', padx=(0, 10))
         self.pause_button = ttk.Button(self.frame, text='暂停回放', width=9, command=app.toggle_replay_pause)
         self.pause_button.pack(side='left', padx=(0, 8))
         self.scale = ttk.Scale(self.frame, from_=0., to=1., variable=self.position_var,
@@ -121,9 +122,9 @@ class ReplayTimeline(object):
         for key in ('Left', 'Right', 'Home', 'End', 'Prior', 'Next'):
             self.scale.bind('<KeyRelease-' + key + '>', self._commit_keyboard)
         tk.Label(self.frame, textvariable=self.time_var, bg='white', fg=app.INK,
-                 font=('Consolas', 10), width=27, anchor='w').pack(side='left')
+                 font=(ui.MONO, -13), width=27, anchor='w').pack(side='left')
         tk.Label(self.frame, textvariable=self.note_var, bg='white', fg=app.MUTED,
-                 font=('Microsoft YaHei', 9), width=13, anchor='w').pack(side='left')
+                 font=ui.SMALL, width=13, anchor='w').pack(side='left')
 
     def _enabled(self):
         return 'disabled' not in self.scale.state()

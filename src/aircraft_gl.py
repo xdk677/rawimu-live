@@ -173,24 +173,41 @@ class DetailedF22View(OpenGLFrame):
         GL.glClear(GL.GL_COLOR_BUFFER_BIT | GL.GL_DEPTH_BUFFER_BIT)
         GL.glMatrixMode(GL.GL_PROJECTION)
         GL.glLoadIdentity()
-        GLU.gluPerspective(35., width / float(height), .1, 40.)
         GL.glMatrixMode(GL.GL_MODELVIEW)
         GL.glLoadIdentity()
-        az, el = math.radians(self.cfg['view_az']), math.radians(self.cfg['view_el'])
-        distance = 8.5
-        GLU.gluLookAt(distance * math.cos(el) * math.cos(az), distance * math.cos(el) * math.sin(az),
-                      distance * math.sin(el), 0., 0., .30, 0., 0., -1.)
         GL.glDisable(GL.GL_LIGHTING)
         GL.glDisable(GL.GL_TEXTURE_2D)
         GL.glDisable(GL.GL_BLEND)
-        GL.glColor3f(.86, .90, .86)
+        GL.glDisable(GL.GL_DEPTH_TEST)
+        # The horizon is screen-aligned. It must never rotate with the measured attitude.
+        GL.glBegin(GL.GL_TRIANGLE_STRIP)
+        for y, west, east in ((1., (214,232,255), (226,224,251)),
+                              (.23, (234,246,255), (255,240,227)),
+                              (-.04, (251,253,255), (255,249,241)),
+                              (-.60, (226,236,251), (237,237,249)),
+                              (-1., (210,225,246), (230,234,249))):
+            GL.glColor3ub(*west)
+            GL.glVertex2f(-1., y)
+            GL.glColor3ub(*east)
+            GL.glVertex2f(1., y)
+        GL.glEnd()
+        GL.glEnable(GL.GL_DEPTH_TEST)
+        GL.glMatrixMode(GL.GL_PROJECTION)
+        GLU.gluPerspective(35., width / float(height), .1, 40.)
+        GL.glMatrixMode(GL.GL_MODELVIEW)
+        az, el = math.radians(self.cfg['view_az']), math.radians(self.cfg['view_el'])
+        distance = max(7.65, 8.5 * height / width)
+        GLU.gluLookAt(distance * math.cos(el) * math.cos(az), distance * math.cos(el) * math.sin(az),
+                      distance * math.sin(el), 0., 0., .30, 0., 0., -1.)
+        GL.glColor3ub(243, 248, 255)
         GL.glBegin(GL.GL_TRIANGLE_FAN)
         GL.glVertex3f(0., 0., .95)
+        GL.glColor3ub(217, 229, 248)
         for index in range(97):
             a = index * 2 * math.pi / 96
             GL.glVertex3f(2.20 * math.cos(a), 2.20 * math.sin(a), .95)
         GL.glEnd()
-        GL.glColor3f(.58, .66, .61)
+        GL.glColor3ub(155, 177, 213)
         GL.glLineWidth(1.)
         for radius in (2.20, 1.75, .88):
             GL.glBegin(GL.GL_LINE_LOOP)
@@ -198,6 +215,12 @@ class DetailedF22View(OpenGLFrame):
                 a = index * 2 * math.pi / 96
                 GL.glVertex3f(radius * math.cos(a), radius * math.sin(a), .945)
             GL.glEnd()
+        GL.glBegin(GL.GL_LINES)
+        for i in range(72):
+            a = i * math.pi / 36.
+            for radius in (2.18, 2.01 if i % 6 == 0 else 2.11):
+                GL.glVertex3f(radius*math.cos(a), radius*math.sin(a), .94)
+        GL.glEnd()
         GL.glEnable(GL.GL_BLEND)
         if self._has_stencil:
             GL.glClearStencil(0)
@@ -207,7 +230,7 @@ class DetailedF22View(OpenGLFrame):
             GL.glStencilOp(GL.GL_KEEP, GL.GL_KEEP, GL.GL_REPLACE)
             GL.glDisable(GL.GL_DEPTH_TEST)
             GL.glDepthMask(False)
-            GL.glColor4f(.18, .25, .22, .18)
+            GL.glColor4f(.13, .23, .43, .17)
             shadow = np.array(((1, 0, -.35, .3325), (0, 1, -.25, .2375),
                                (0, 0, 0, .94), (0, 0, 0, 1)), dtype=np.float32)
             GL.glPushMatrix()
@@ -234,8 +257,8 @@ class DetailedF22View(OpenGLFrame):
         GL.glDisable(GL.GL_LIGHTING)
         GL.glDisable(GL.GL_DEPTH_TEST)
         for text, x, y in (('N', 2.0, 0.), ('E', 0., 2.0), ('S', -2.0, 0.), ('W', 0., -2.0)):
-            self._label(text, (x, y, .93), (67, 94, 79))
-        for k, color in enumerate(((196, 54, 54), (33, 151, 89), (48, 101, 197))):
+            self._label(text, (x, y, .93), (53, 74, 109))
+        for k, color in enumerate(((227, 88, 64), (0, 139, 118), (54, 88, 235))):
             endpoint = self.rotation[:, k] * 1.65
             GL.glColor3ub(*color)
             GL.glBegin(GL.GL_LINES)

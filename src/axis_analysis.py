@@ -3,6 +3,7 @@ import math
 from bisect import bisect_left
 from collections import deque
 import tkinter as tk
+import workbench_theme as ui
 from tkinter import ttk
 from time_axis import AXIS_MODES
 
@@ -60,10 +61,7 @@ class AxisAnalysisWindow(object):
         self.window.bind('<Map>', lambda e: app._mark_dirty(), add='+')
         self.window.bind('<F6>', lambda e: app.toggle_freeze())
         self.window.bind('<Escape>', self._close)
-        header = tk.Frame(self.window, bg=app.INK)
-        header.pack(fill='x')
-        tk.Label(header, text='IMU 六轴独立分析', bg=app.INK, fg='white',
-                 font=('Microsoft YaHei', 13, 'bold')).pack(side='left', padx=16, pady=10)
+        ui.masthead(self.window, '六轴独立分析', '蓝线  原始值       橙线  5 秒均值')
         toolbar = tk.Frame(self.window, bg='white', padx=12, pady=6)
         toolbar.pack(fill='x')
         tk.Label(toolbar, text='时间窗', bg='white', fg=app.MUTED).pack(side='left', padx=(0, 6))
@@ -77,8 +75,8 @@ class AxisAnalysisWindow(object):
                                state='readonly', width=18)
         axisbox.pack(side='left', padx=6)
         axisbox.bind('<<ComboboxSelected>>', app.on_axis_changed)
-        tk.Label(toolbar, text='蓝：原始 / 橙：5s均值 · 冻结后滚轮缩放、拖动平移、双击恢复', bg='white',
-                 fg=app.MUTED, font=('Microsoft YaHei', 10)).pack(side='left', padx=10)
+        tk.Label(toolbar, text='冻结后用滚轮缩放、拖动平移，双击复位', bg='white',
+                 fg=app.MUTED, font=ui.FONT).pack(side='left', padx=10)
         options = tk.Frame(self.window, bg='white', padx=12, pady=4)
         options.pack(fill='x')
         box = ttk.Combobox(options, textvariable=app.measurement_var, values=('原始物理量', '解算补偿量'),
@@ -90,10 +88,10 @@ class AxisAnalysisWindow(object):
                                  state='readonly', width=16)
         smoothbox.pack(side='left', padx=10)
         smoothbox.bind('<<ComboboxSelected>>', lambda e: app._mark_dirty())
-        tk.Label(options, text='居中均值在右端使用已有样本；新数据到达后更新，冻结后固定。',
+        tk.Label(options, text='居中均值按可用样本计算，实时右端随新样本更新。',
                  bg='white', fg=app.MUTED).pack(side='left')
         grid = tk.Frame(self.window, bg=app.BG)
-        grid.pack(fill='both', expand=True, padx=6, pady=6)
+        grid.pack(fill='both', expand=True, padx=10, pady=7)
         for k in range(3):
             grid.rowconfigure(k, weight=1, uniform='rows')
             grid.columnconfigure(k, weight=1, uniform='columns')
@@ -102,11 +100,10 @@ class AxisAnalysisWindow(object):
         specs += [(axis + ' 加速度', 'm/s²') for axis in 'XYZ']
         panels = []
         for k, (title, unit) in enumerate(specs):
-            canvas = tk.Canvas(grid, bg='white', width=100, height=100, highlightthickness=1,
-                               highlightbackground='#cfd8e4')
-            canvas.grid(row=k // 3, column=k % 3, sticky='nsew', padx=3, pady=3)
+            canvas = ui.chart(grid)
+            canvas.grid(row=k // 3, column=k % 3, sticky='nsew', padx=4, pady=4)
             panel = plot_class(canvas, title, unit, ['原始', '5s均值'] if k >= 3 else ['Value'],
-                               colors=('#237db6', '#dc792f'), min_span=.0001 if k >= 3 else .02)
+                               colors=ui.SIGNALS, min_span=.0001 if k >= 3 else .02)
             if k >= 3:
                 panel.legend_values = False
             if k == 2:
@@ -120,10 +117,10 @@ class AxisAnalysisWindow(object):
         self.cursor_var = tk.StringVar(master=self.window)
         self.reset_cursor()
         tk.Label(self.window, textvariable=self.cursor_var, bg='white', fg=app.INK,
-                 anchor='w', font=('Consolas', 10), padx=12, pady=5).pack(fill='x')
+                 anchor='w', font=(ui.MONO, -13), padx=12, pady=5).pack(fill='x')
         tk.Label(self.window, text='μ：当前时间窗所选物理量均值；PP：窗内5秒均值峰峰值。'
                  '居中模式与MATLAB movmean一致；后向模式按经过秒数统计。共用冻结和游标。',
-                 bg=app.BG, fg=app.MUTED, anchor='w', font=('Microsoft YaHei', 9),
+                 bg=app.BG, fg=app.MUTED, anchor='w', font=ui.SMALL,
                  padx=12, pady=4).pack(fill='x')
 
     def _close(self, event):

@@ -2,6 +2,7 @@ import sys
 import time
 import tkinter as tk
 import unittest
+from unittest.mock import patch
 import tempfile
 from pathlib import Path
 
@@ -10,6 +11,74 @@ from tk_test_case import TkTestCase
 
 
 class GuiTests(TkTestCase):
+    def test_top_navigation_tracks_programmatic_switches_and_keyboard(self):
+        app = self.app
+        self.root.deiconify()
+        self.root.update()
+        for i, button in enumerate(app.nav_buttons):
+            button.invoke()
+            self.root.update()
+            self.assertEqual(app.notebook.index('current'), i)
+        app.notebook.select(1)
+        self.root.update()
+        self.assertEqual(app.nav_index.get(), 1)
+        self.assertTrue(app.nav_buttons[1].instate(['selected']))
+        event = tk.Event()
+        with patch.object(app, 'on_reset') as reset:
+            for button in (*app.nav_buttons, app.btn_freeze, app.replay_timeline.scale):
+                event.widget = button
+                app._space_reset(event)
+            reset.assert_not_called()
+
+    @unittest.skipUnless(sys.platform == 'win32', 'Win32 snapshot')
+    def test_snapshot_renders_current_chart_before_first_timer(self):
+        self.root.deiconify()
+        self.app.sess.feed((ROOT / 'examples/rawimu_test.dat').read_bytes())
+        with patch.object(live, 'grab_window', return_value=True):
+            self.app.save_snapshot('unused.png')
+        self.assertEqual(len(self.app.p_gyr._last_ys[0]), 2000)
+        self.assertTrue(self.app.cv_eul.find_all())
+
+    def test_compact_workbench_keeps_actions_and_charts_visible(self):
+        self.root.deiconify()
+        self.root.geometry('1100x720')
+        self.root.update()
+        app = self.app
+        for widget in (app.btn_raw, app.btn_rec, app.btn_open, app.btn_replay, app.imu_box,
+                       app.btn_freeze, app.btn_axes, app.btn_performance, *app.nav_buttons):
+            self.assertTrue(widget.winfo_ismapped(), widget)
+            self.assertGreaterEqual(widget.winfo_width(), widget.winfo_reqwidth()-2, widget)
+        self.assertGreater(app.cv3d.winfo_height(), 140)
+        self.assertGreater(app.cv_eul.winfo_height(), 150)
+        app.toggle_freeze()
+        self.root.update()
+        self.assertTrue(app.btn_freeze.instate(['selected']))
+        app.clear_data()
+        self.assertFalse(app.btn_freeze.instate(['selected']))
+
+    def test_frozen_readout_uses_sample_and_sow_ticks_fit(self):
+        self.root.deiconify()
+        self.root.geometry('1100x720')
+        self.root.update()
+        app = self.app
+        app.sess.feed((ROOT / 'examples/rawimu_test.dat').read_bytes())
+        app.time_axis_var.set('GPS 周内秒 (s)')
+        app.on_axis_changed()
+        app.refresh()
+        app.toggle_freeze()
+        panel = app.p_gyr
+        left, top, width, height, *_ = panel._bounds
+        panel.c.event_generate('<Motion>', x=int(left), y=int(top+height/2))
+        label = panel.c.itemcget(panel._tip_text, 'text')
+        self.assertIn('SOW=', label)
+        self.assertIn(panel.value_text(panel._last_ys[0][0]), label)
+        for key in panel.used_decor:
+            if isinstance(key, tuple) and key[0] == 'xlabel':
+                bounds = panel.c.bbox(panel.decor[key])
+                self.assertLessEqual(bounds[2], panel.w)
+        panel.c.event_generate('<Leave>')
+        self.assertEqual(panel.c.itemcget(panel._tip_text, 'state'), 'hidden')
+
     def setUp(self):
         self.root = tk.Tk()
         self.root.withdraw()

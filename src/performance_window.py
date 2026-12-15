@@ -5,6 +5,7 @@ from pathlib import Path
 import queue
 import threading
 import tkinter as tk
+import workbench_theme as ui
 from tkinter import ttk, filedialog
 
 import numpy as np
@@ -18,7 +19,7 @@ TIMING_MODES = {'连续采样（容许抖动）': 'continuous', '严格设备时
 
 
 class LogAllanPlot(object):
-    COLORS = ('#d34c4c', '#20956b', '#3c70d6')
+    COLORS = ui.AXES
 
     def __init__(self, canvas, title):
         self.canvas, self.title = canvas, title
@@ -41,18 +42,18 @@ class LogAllanPlot(object):
         if w < 100 or h < 100 or not c.winfo_ismapped():
             return
         c.delete('all')
-        c.create_text(16, 17, text=self.title, anchor='w', fill='#172b49', font=('Microsoft YaHei', 11, 'bold'))
-        c.create_text(w - 16, 17, text=self.unit, anchor='e', fill='#63748b', font=('Consolas', 10))
+        c.create_text(16, 17, text=self.title, anchor='w', fill=ui.INK, font=ui.TITLE)
+        c.create_text(w - 16, 17, text=self.unit, anchor='e', fill=ui.MUTED, font=(ui.MONO, -13))
         for k, axis in enumerate('XYZ'):
             c.create_line(18 + k*72, 40, 36 + k*72, 40, fill=self.COLORS[k], width=2)
             c.create_text(42 + k*72, 40, text=axis, anchor='w', fill='#44536b')
         if self.values is None:
-            c.create_text(w/2, h/2, text=self.message, width=w-100, fill='#63748b', font=('Microsoft YaHei', 11))
+            c.create_text(w/2, h/2, text=self.message, width=w-100, fill=ui.MUTED, font=ui.FONT)
             return
         tau, data = np.asarray(self.tau), np.asarray(self.values)
         valid = np.isfinite(data) & (data > 0)
         if not valid.any():
-            c.create_text(w/2, h/2, text='结果为零或无正值，无法绘制对数曲线', fill='#63748b')
+            c.create_text(w/2, h/2, text='结果为零或无正值，无法绘制对数曲线', fill=ui.MUTED)
             return
         xmin, xmax = math.floor(np.log10(tau.min())), math.ceil(np.log10(tau.max()))
         ymin, ymax = math.floor(np.log10(data[valid].min())), math.ceil(np.log10(data[valid].max()))
@@ -66,13 +67,13 @@ class LogAllanPlot(object):
             return top + height - (np.log10(value) - ymin) / (ymax - ymin) * height
         for exponent in np.linspace(xmin, xmax, 5):
             xx = float(x(10.**exponent))
-            c.create_line(xx, top, xx, top+height, fill='#e8edf4')
-            c.create_text(xx, top+height+14, text='%g' % 10.**exponent, fill='#63748b', font=('Consolas', 9))
+            c.create_line(xx, top, xx, top+height, fill=ui.GRID)
+            c.create_text(xx, top+height+14, text='%g' % 10.**exponent, fill=ui.MUTED, font=(ui.MONO, -12))
         for exponent in np.linspace(ymin, ymax, 5):
             yy = float(y(10.**exponent))
-            c.create_line(left, yy, left+width, yy, fill='#e8edf4')
-            c.create_text(left-8, yy, text='%.2g' % 10.**exponent, anchor='e', fill='#63748b', font=('Consolas', 9))
-        c.create_text(left+width/2, h-12, text='聚类时间 τ (s) · 对数坐标', fill='#63748b', font=('Microsoft YaHei', 10))
+            c.create_line(left, yy, left+width, yy, fill=ui.GRID)
+            c.create_text(left-8, yy, text='%.2g' % 10.**exponent, anchor='e', fill=ui.MUTED, font=(ui.MONO, -12))
+        c.create_text(left+width/2, h-12, text='聚类时间 τ (s) · 对数坐标', fill=ui.MUTED, font=ui.FONT)
         for axis in range(3):
             segment = []
             def draw_segment():
@@ -123,12 +124,7 @@ class PerformanceWindow(object):
         self.status_var = tk.StringVar(master=self.window, value='选取静态时间段后开始分析；结束留空表示快照末尾')
         self.quality_var = tk.StringVar(master=self.window, value='等待分析。静态条件由用户确认，采样连续性由程序检查。')
         self.metric_var = tk.StringVar(master=self.window, value='Allan偏差 σ')
-        header = tk.Frame(self.window, bg=app.INK)
-        header.pack(fill='x')
-        tk.Label(header, text='静态 IMU 性能分析', bg=app.INK, fg='white',
-                 font=('Microsoft YaHei', 14, 'bold')).pack(side='left', padx=16, pady=9)
-        tk.Label(header, text='图表：滚轮缩放 · Shift 时间 / Ctrl 纵轴 · 拖动平移 · 双击恢复', bg=app.INK, fg='#b9cbe4',
-                 font=('Microsoft YaHei', 10)).pack(side='right', padx=16)
+        ui.masthead(self.window, '静态性能分析', '滚轮缩放    Shift 横轴    Ctrl 纵轴    拖动平移    双击复位')
         sourcebar = tk.Frame(self.window, bg='white', padx=12, pady=5)
         sourcebar.pack(fill='x')
         self.current_button = ttk.Button(sourcebar, text='使用当前回放 / 录制', command=self.use_current)
@@ -136,7 +132,7 @@ class PerformanceWindow(object):
         self.file_button = ttk.Button(sourcebar, text='载入 DAT / CSV…', command=self.load_file)
         self.file_button.pack(side='left', padx=8)
         tk.Label(sourcebar, textvariable=self.source_var, bg='white', fg=app.MUTED,
-                 anchor='w', font=('Microsoft YaHei', 10)).pack(side='left', fill='x', expand=True)
+                 anchor='w', font=ui.FONT).pack(side='left', fill='x', expand=True)
         options = tk.Frame(self.window, bg='white', padx=12, pady=5)
         options.pack(fill='x')
         for caption, variable in (('开始(s)', self.start_var), ('结束(s)', self.end_var), ('平滑(s)', self.smooth_var)):
@@ -145,7 +141,7 @@ class PerformanceWindow(object):
         tk.Label(options, text='时间检查', bg='white', fg=app.INK).pack(side='left', padx=(0, 5))
         ttk.Combobox(options, textvariable=self.timing_var, values=tuple(TIMING_MODES), width=22,
                      state='readonly').pack(side='left', padx=(0, 8))
-        ttk.Checkbutton(options, text='已确认所选时间段静止（用于 Allan）',
+        ttk.Checkbutton(options, text='已确认静止段（用于 Allan）',
                         variable=self.confirmed_var).pack(side='left', padx=8)
         actions = tk.Frame(self.window, bg=app.BG, padx=12, pady=6)
         actions.pack(fill='x')
@@ -156,7 +152,7 @@ class PerformanceWindow(object):
         self.export_button = ttk.Button(actions, text='导出结果…', command=self.export_result, state='disabled')
         self.export_button.pack(side='left')
         tk.Label(actions, textvariable=self.status_var, bg=app.BG, fg=app.MUTED, anchor='w',
-                 font=('Microsoft YaHei', 10)).pack(side='left', padx=14, fill='x', expand=True)
+                 font=ui.FONT).pack(side='left', padx=14, fill='x', expand=True)
         axisbar = tk.Frame(self.window, bg=app.BG, padx=12, pady=4)
         axisbar.pack(fill='x')
         tk.Label(axisbar, text='时序图横轴', bg=app.BG, fg=app.MUTED).pack(side='left', padx=(0, 8))
@@ -175,25 +171,26 @@ class PerformanceWindow(object):
         self.notebook.add(smooth_page, text='六轴平滑')
         self.notebook.add(allan_page, text='Allan 分析')
         self.notebook.bind('<<NotebookTabChanged>>', lambda e: self._redraw())
-        self.quality_label = tk.Label(stats_page, textvariable=self.quality_var, bg='#eef4fb',
+        self.quality_label = tk.Label(stats_page, textvariable=self.quality_var, bg='#edf2ff',
                                       fg=app.INK, anchor='w', justify='left', wraplength=1000,
-                                      padx=12, pady=12, font=('Microsoft YaHei', 11))
+                                      padx=12, pady=12, font=ui.FONT)
         self.quality_label.pack(fill='x', pady=(0, 14))
         stats_page.bind('<Configure>', lambda e: self.quality_label.configure(wraplength=max(100, e.width-60)))
         columns = ('axis', 'unit', 'mean', 'std', 'pp', 'smooth_std', 'smooth_pp', 'allan_min', 'allan_min_tau')
         labels = ('轴', '单位', '均值', '标准差(样本)', '原始峰峰值', '平滑标准差', '平滑峰峰值', '最小Allan偏差', '对应τ(s)')
         tableframe = tk.Frame(stats_page, bg='white')
         tableframe.pack(fill='x')
-        self.table = ttk.Treeview(tableframe, columns=columns, show='headings', height=7)
+        self.table = ttk.Treeview(tableframe, columns=columns, show='headings', height=6)
         for key, label in zip(columns, labels):
             self.table.heading(key, text=label)
             self.table.column(key, width=118 if key not in ('axis', 'unit') else 76, minwidth=70, anchor='e')
         scroll = ttk.Scrollbar(tableframe, orient='horizontal', command=self.table.xview)
         self.table.configure(xscrollcommand=scroll.set)
+        self.table.tag_configure('stripe', background=ui.WASH)
         self.table.pack(fill='x')
         scroll.pack(fill='x')
-        self.details = tk.Text(stats_page, bg='white', fg=app.INK, relief='flat', wrap='word',
-                               height=10, font=('Microsoft YaHei', 10), padx=8, pady=12)
+        self.details = tk.Text(stats_page, bg=ui.WASH, fg=app.INK, relief='flat', wrap='word', spacing3=3,
+                               height=10, font=ui.FONT, padx=14, pady=12)
         self.details.pack(fill='both', expand=True, pady=(12, 0))
         self._set_details('分析使用配置型号对应的原始物理量，不使用姿态解算的自动去零偏输出。\n'
                           '可直接分析当前会话完整历史，或单独载入录制文件；载入分析不会替换正在运行的数据源。\n'
@@ -205,14 +202,14 @@ class PerformanceWindow(object):
         for column in range(3):
             smooth_page.columnconfigure(column, weight=1, uniform='columns')
         for k, axis in enumerate(AXES):
-            canvas = tk.Canvas(smooth_page, width=100, height=100, bg='white', highlightthickness=1,
-                               highlightbackground='#cfd8e4')
-            canvas.grid(row=k // 3, column=k % 3, sticky='nsew', padx=3, pady=3)
+            canvas = ui.chart(smooth_page)
+            canvas.grid(row=k // 3, column=k % 3, sticky='nsew', padx=4, pady=4)
             panel = plot_class(canvas, axis.upper() + (' 角速度' if k < 3 else ' 加速度'),
                                'deg/s' if k < 3 else 'm/s²', ['原始', '10s均值'],
-                               colors=('#237db6', '#dc792f'), min_span=.0001)
+                               colors=ui.SIGNALS, min_span=.0001)
             panel.value_decimals = 6
             panel.bind_navigation()
+            panel.bind_cursor(None)
             canvas.bind('<Configure>', lambda e, index=k, p=panel: self._resize_time(e, index, p))
             canvas.bind('<Map>', lambda e, index=k: self._draw_time_panel(index))
             panels.append((canvas, panel))
@@ -224,17 +221,16 @@ class PerformanceWindow(object):
         metric.pack(side='left')
         metric.bind('<<ComboboxSelected>>', lambda e: self._redraw_allan())
         tk.Label(metricbar, text='重叠估计 · 原始未平滑数据 · 最大τ≤选段时长/10',
-                 bg=app.BG, fg=app.MUTED, font=('Microsoft YaHei', 10)).pack(side='left', padx=14)
+                 bg=app.BG, fg=app.MUTED, font=ui.FONT).pack(side='left', padx=14)
         charts = []
         for title in ('陀螺', '加速度计'):
-            canvas = tk.Canvas(allan_page, width=100, height=100, bg='white', highlightthickness=1,
-                               highlightbackground='#cfd8e4')
-            canvas.pack(fill='both', expand=True, padx=3, pady=3)
+            canvas = ui.chart(allan_page)
+            canvas.pack(fill='both', expand=True, padx=4, pady=4)
             charts.append(LogAllanPlot(canvas, title))
         self.allan_plots = tuple(charts)
         tk.Label(self.window, text='陀螺均值包含地球自转及安装影响；单位置加速度均值包含重力。'
                  'Allan曲线最小值不直接等同于零偏不稳定性。', bg=app.BG, fg=app.MUTED,
-                 anchor='w', font=('Microsoft YaHei', 9), padx=12, pady=4).pack(fill='x')
+                 anchor='w', font=ui.SMALL, padx=12, pady=4).pack(fill='x')
         self.refresh_source()
         self._after = self.window.after(100, self._poll)
 
@@ -429,7 +425,8 @@ class PerformanceWindow(object):
             values = [axis.upper(), 'deg/s' if k < 3 else 'm/s²']
             values += [self._number(result['stats'][key][k]) for key in
                        ('mean', 'std', 'pp', 'smooth_std', 'smooth_pp', 'allan_min', 'allan_min_tau')]
-            self.table.insert('', 'end', values=values)
+            self.table.insert('', 'end', values=values,
+                              tags=('stripe',) if len(self.table.get_children()) % 2 else ())
         self._set_details('数据源：%s\n选段快照：%.4f ~ %.4f s（设备间隔累计时间）\n平滑时间：%g s，起始不满完整窗口的部分留空。\n'
                           '计数连续性：%s；时间不连续：%d处。\n时间口径：%s；时间戳抖动%d处；采用周期%ss。\n%s\n'
                           '统计标准差采用N-1分母；Allan使用未平滑数据，不拼接缺口或重采样。\n'

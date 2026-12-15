@@ -43,6 +43,8 @@ for _package_path in (_SOURCE_DIR, _PRIVATE_PACKAGES):
 
 G = 9.80665
 from plot_navigation import PlotNavigation, clip_polyline
+import workbench_theme as ui
+import workbench_layout as layout
 from time_axis import TimeAxis, AXIS_MODES
 from network_source import NetworkWorker, NETWORK_MODES, validate_endpoint
 from command_transport import CommandChannel
@@ -1624,11 +1626,11 @@ class Scene3D(object):
     def _build_static(self):
         c = self.c
         self.background = c.create_rectangle(0, 0, 4000, 3000, fill="#edf3fb", width=0)
-        self.disc = c.create_polygon(0, 0, 0, 0, fill="#e2eede", outline="#9fb79a", width=2)
-        self.ring2 = c.create_polygon(0, 0, 0, 0, fill="", outline="#c3d3bd")
-        self.ring1 = c.create_polygon(0, 0, 0, 0, fill="", outline="#c3d3bd")
-        self.ticks = [c.create_line(0, 0, 0, 0, fill="#8c9f88") for _ in range(12)]
-        self.labels = [c.create_text(0, 0, text=t, fill="#39603a", font=("Microsoft YaHei", 11, "bold"))
+        self.disc = c.create_polygon(0, 0, 0, 0, fill="#e0ebfb", outline="#9bb4d8", width=2)
+        self.ring2 = c.create_polygon(0, 0, 0, 0, fill="", outline="#c0d0ee")
+        self.ring1 = c.create_polygon(0, 0, 0, 0, fill="", outline="#c0d0ee")
+        self.ticks = [c.create_line(0, 0, 0, 0, fill="#95a9c9") for _ in range(12)]
+        self.labels = [c.create_text(0, 0, text=t, fill="#354a6d", font=("Microsoft YaHei", 11, "bold"))
                        for t in ("N", "E", "S", "W")]
         self.needle = c.create_line(0, 0, 0, 0, fill="#cc2626", width=3)
         self.triad = [c.create_line(0, 0, 0, 0, fill=col, width=3) for col in ("#d22", "#1b1", "#22d")]
@@ -1637,7 +1639,7 @@ class Scene3D(object):
         self.att_txt = c.create_text(10, 10, anchor="nw", fill="#101418",
                                      font=("Microsoft YaHei", 11, "bold"), text="")
         nfaces = sum(len(p[1]) for p in self.parts)
-        self.shadow = [c.create_polygon(0, 0, 0, 0, fill="#b3c4af", outline="")
+        self.shadow = [c.create_polygon(0, 0, 0, 0, fill="#bdcee7", outline="")
                        for _ in range(nfaces)]
         self.faces = [c.create_polygon(0, 0, 0, 0, fill="#dddddd", outline="#33383f", width=1)
                       for _ in range(nfaces)]
@@ -1844,13 +1846,14 @@ class PlotPanel(object):
         self._last_t, self._last_ys = [], []
         self._bounds = None
         self._cursor = None
+        self._tip_text = self._tip_bg = None
         self.render_enabled = True
         self.left_margin = 64
         self.compact_header = False
         self.value_decimals = 2
         self.legend_values = True
         self.reference_value = None
-        self.title_color = "#172b49"
+        self.title_color = "#191c23"
         self.navigation = PlotNavigation(canvas, self._redraw_cached, enabled=False)
         self._cursor_value = None
         self.time_axis = None
@@ -1883,11 +1886,60 @@ class PlotPanel(object):
             if self._bounds and self._last_t:
                 left, top, width, height, t0, t1 = self._bounds
                 if left <= event.x <= left + width and top <= event.y <= top + height:
-                    callback(t0 + (event.x - left) * (t1 - t0) / width)
+                    target = t0 + (event.x - left) * (t1 - t0) / width
+                    if callback is not None:
+                        callback(target)
+                    if self.navigation.allow() and not self.navigation.drag:
+                        return self._read_sample(event, target)
+            self._hide_readout()
         self.c.bind("<Motion>", motion)
+        self.c.bind("<Leave>", self._hide_readout)
+        self.c.bind("<ButtonPress-1>", self._hide_readout, add="+")
+
+    def _hide_readout(self, event=None):
+        if self._tip_text is not None:
+            self.c.itemconfigure("readout", state="hidden")
+
+    def _read_sample(self, event, target):
+        times = self._last_t
+        if not times[0] <= target <= times[-1]:
+            return self._hide_readout()
+        i = min(len(times)-1, bisect_left(times, target))
+        if i and target-times[i-1] <= times[i]-target:
+            i -= 1
+        lines = [self.time_axis.cursor_text(times[i]) if self.time_axis else 't=%.4f s' % times[i]]
+        for name, values in zip(self.series, self._last_ys):
+            if i < len(values):
+                lines.append('%s   %s %s' % (name.split(' ')[0], self.value_text(values[i]), self.ylabel))
+        if not self.series and self._last_ys:
+            faults = imu_fault_names(self._last_ys[0][i])
+            lines.append('故障位  ' + ('  '.join(faults) if faults else '无'))
+        c = self.c
+        if self._tip_text is None:
+            self._tip_bg = c.create_rectangle(0,0,0,0, fill=ui.INK, outline='', tags='readout')
+            self._tip_text = c.create_text(0,0, anchor='nw', fill='white', tags='readout',
+                                           font=(ui.MONO, -12))
+        c.itemconfigure('readout', state='normal')
+        c.itemconfigure(self._tip_text, text='\n'.join(lines), width=max(70, self.w-42))
+        x0, y0, x1, y1 = c.bbox(self._tip_text)
+        width, height = x1-x0+20, y1-y0+12
+        x = event.x+14 if event.x+width+20 < self.w else max(6, event.x-width-14)
+        y = max(4, min(self.h-height-4, event.y-height//2))
+        c.coords(self._tip_bg, x, y, x+width, y+height)
+        c.coords(self._tip_text, x+10, y+6)
+        c.tag_raise('readout')
+
+    def _time_tick(self, index, x, y, value, step):
+        text = self.time_axis.tick_text(value, step) if self.time_axis else self._fmt(value, step) + ' s'
+        # Reserve room for a fractional GPS second at either edge of the chart.
+        margin = 10 + 4*len(text)
+        self._decoration(('xlabel', index), 'text', (max(margin, min(x,self.w-margin)), y),
+                         text=text, anchor='n', fill=ui.MUTED, font=(ui.MONO, -12))
 
     def show_cursor(self, value):
         self._cursor_value = value
+        if value is None:
+            self._hide_readout()
         if not self._bounds:
             return
         left, top, width, height, t0, t1 = self._bounds
@@ -1907,7 +1959,7 @@ class PlotPanel(object):
             col = self.cols[k % len(self.cols)]
             is_ref = k in self.dash
             it = self.c.create_line(0, 0, 0, 0, fill=col,
-                                    width=2 if is_ref else 1,
+                                    width=1 if is_ref else 1.6, capstyle="round", joinstyle="round",
                                     dash=(7, 4) if is_ref else None)
             self.pool[(k, si)] = it
         return it
@@ -1988,19 +2040,22 @@ class PlotPanel(object):
         self.used_decor.add(key)
 
     def update(self, t, ys):
+        self._hide_readout()
         self._last_t, self._last_ys = t, ys
         if not self.render_enabled:
             return
         c = self.c
         L, R = (100 if self.hex_digits == 8 else self.left_margin), 18
-        T, B = (28, 22) if self.compact_header else (54, 26)
+        T, B = (32, 23) if self.compact_header else (63, 29)
+        if self.h < 140:
+            T, B = (26, 20) if self.compact_header else (49, 22)
         pw, ph = self.w - L - R, self.h - T - B
         if pw < 10 or ph < 10:
             return
         t0, t1 = self.time_range or ((t[0], max(t[0] + .05, t[-1])) if t else (0., 10.))
         range_series = list(ys) + [[self.reference_value]] if self.reference_value is not None else ys
         lo, hi, ystep = self._y_range(range_series)
-        if self.compact_header:
+        if self.compact_header or ph < 135:
             ystep = self._nice_step(hi - lo, max(1, int(ph / 24)))
         if self.hex_digits:
             lo, hi = max(0., lo), min(float((1 << (4 * self.hex_digits)) - 1), hi)
@@ -2044,44 +2099,63 @@ class PlotPanel(object):
         while k * ystep <= hi + 1e-9:
             v = k * ystep
             yy = T + ph - (v - lo) * sy
-            d(("yline", tick_index), "line", (L, yy, L + pw, yy), fill="#e8edf4")
+            d(("yline", tick_index), "line", (L, yy, L + pw, yy), fill=ui.GRID if abs(v)>1e-10 else "#dce1e9")
             axis_text = self.value_text(v) if self.hex_digits else self._fmt(v, ystep)
-            d(("ylabel", tick_index), "text", (L - 8, yy), text=axis_text, anchor="e", fill="#65758b",
+            d(("ylabel", tick_index), "text", (L - 8, yy), text=axis_text, anchor="e", fill="#687382",
               font=("Consolas", 9))
             k += 1
             tick_index += 1
         # 时间轴刻度：从 0.5 s 到 5 min 自适应
         xstep = self._nice_step(t1-t0, 5) if self.navigation.view else self._time_step(t1 - t0)
+        min_tick = 90 if self.time_axis and self.time_axis.mode == "sow" else 52
+        if pw*xstep/(t1-t0) < min_tick:
+            xstep = self._nice_step(t1-t0, max(1, int(pw/min_tick)))
         k0 = int(math.ceil(t0 / xstep))
         while k0 * xstep <= t1 + 1e-9:
             v = k0 * xstep
             xx = L + (v - t0) * sx
             # Keys follow tick positions on screen, so scrolling does not grow the pool.
             key = k0 - int(math.ceil(t0 / xstep))
-            d(("xline", key), "line", (xx, T, xx, T + ph), fill="#f0f3f8")
-            d(("xlabel", key), "text", (xx, T + ph + 5),
-              text=self.time_axis.tick_text(v, xstep) if self.time_axis else self._fmt(v, xstep) + " s",
-              anchor="n", fill="#65758b", font=("Consolas", 9))
+            d(("xline", key), "line", (xx, T, xx, T + ph), fill="#f2f4f7")
+            self._time_tick(key, xx, T + ph + 4, v, xstep)
             k0 += 1
-        d("title", "text", (16, 12), text=self.title, anchor="w",
-          fill=self.title_color, font=("Microsoft YaHei", 9 if self.compact_header else 11, "bold"))
+        title_y = 16 if self.compact_header else 19
+        title = self.title
+        # Keep units readable on the three-column views at the minimum window size.
+        if self.w < 380 and not self.compact_header:
+            title = title.replace(" · 原始物理量", "").replace(" · 解算补偿量", " · 补偿")
+        d("title", "text", (17, title_y), text=title, anchor="w",
+          fill=self.title_color, font=ui.BOLD if self.compact_header else ui.TITLE)
         unit_text = (self.value_text(ys[0][-1]) + " " + self.ylabel) if self.compact_header and ys and ys[0] else self.ylabel
-        d("unit", "text", (self.w - 18, 12), text=unit_text, anchor="e",
-          fill="#65758b", font=("Consolas", 10))
-        spacing = (self.w - 28) / max(1, len(self.series))
+        d("unit", "text", (self.w - 16, title_y), text=unit_text, anchor="e",
+          fill=ui.MUTED, font=(ui.MONO, -12 if self.w < 330 else -13))
+        spacing = (self.w - 32) / max(1, len(self.series))
+        ylegend = 41 if self.h >= 140 else 34
         for k, name in enumerate([] if self.compact_header else self.series):
-            xx = 16 + spacing * k
-            options = dict(fill=self.cols[k % len(self.cols)], width=2)
+            xx = 18 + spacing * k
+            col = self.cols[k % len(self.cols)]
             if k in self.dash:
-                options["dash"] = (5, 3)
-            d(("legendline", k), "line", (xx, 35, xx + 16, 35), **options)
+                d(("legendline", k), "line", (xx, ylegend, xx+13, ylegend), fill=col, width=2, dash=(3, 2))
+            else:
+                d(("legendline", k), "oval", (xx, ylegend-4, xx+8, ylegend+4), fill=col, outline="")
             value = ys[k][-1] if k < len(ys) and ys[k] else float("nan")
-            label = name + (" " + self.value_text(value) if self.legend_values and spacing >= 110 else "")
-            d(("legendlabel", k), "text", (xx + 21, 35), text=label, anchor="w",
-              fill="#44536b", font=("Microsoft YaHei", 9))
+            label = name + ("  " + self.value_text(value) if self.legend_values and spacing >= 110 else "")
+            d(("legendlabel", k), "text", (xx + (18 if k in self.dash else 13), ylegend),
+              text=label, anchor="w", fill="#465169", font=ui.SMALL)
+        # Show the last measured point, including a single sample. Never extrapolate it
+        # to the end of a window or into a zoomed interval that excludes it.
+        for k, values in enumerate(ys):
+            if not t or not values or k in self.dash or not t0 <= t[-1] <= t1:
+                continue
+            value = values[-1]
+            if not math.isfinite(value) or not lo <= value <= hi:
+                continue
+            x, y = L + (t[-1] - t0) * sx, T + ph - (value-lo)*sy
+            d(("endpoint", k), "oval", (x-3, y-3, x+3, y+3), fill=self.cols[k % len(self.cols)], outline="")
         if not t:
-            d("empty", "text", (L + pw / 2, T + ph / 2), text="等待 IMU 数据",
-              fill="#8997a9", font=("Microsoft YaHei", 11))
+            cx, cy = L + pw/2, T + ph/2
+            d("empty_bg", "rectangle", (cx-46,cy-10,cx+46,cy+10), fill="white", outline="")
+            d("empty", "text", (cx,cy), text="等待数据", fill=ui.MUTED, font=ui.SMALL)
         for key, item in self.decor.items():
             if key not in self.used_decor and key not in self.hidden_decor:
                 c.itemconfigure(item, state="hidden")
@@ -2098,13 +2172,16 @@ class IntegrityPanel(PlotPanel):
         self.metrics = {}
         self.time_canvas = tk.Canvas(canvas, bg="white", highlightthickness=0)
         self.counter_canvas = tk.Canvas(canvas, bg="white", highlightthickness=0)
-        self.time_plot = PlotPanel(self.time_canvas, "采样时间间隔", "ms", ["Δt"], colors=("#3c70d6",), min_span=.5)
-        self.counter_plot = PlotPanel(self.counter_canvas, "IMU 计数间隔", "count", ["Δcount"], colors=("#278b81",), min_span=.5)
+        self.time_plot = PlotPanel(self.time_canvas, "采样时间间隔", "ms", ["Δt"], colors=("#3658eb",), min_span=.5)
+        self.counter_plot = PlotPanel(self.counter_canvas, "IMU 计数间隔", "count", ["Δcount"], colors=("#008b76",), min_span=.5)
         self.counter_plot.integer_values = True
         self.counter_plot.reference_value = 1
         self.time_plot.value_decimals = 3
         for panel in (self.time_plot, self.counter_plot):
             panel.compact_header = True
+        for corner in canvas.winfo_children():
+            if isinstance(corner, tk.Label):
+                corner.lift()
         self.resize(100, 100)
 
     def resize(self, width, height):
@@ -2135,8 +2212,8 @@ class IntegrityPanel(PlotPanel):
         self._last_t, self._last_ys, self.metrics = t, [], dict(metrics)
         self.time_plot.title = "时间间隔 · CRC %d / 异常 %d" % (metrics['crc_errors'], metrics['interval_anomalies'])
         self.counter_plot.title = "计数间隔 · 跳变 %d / 重复 %d" % (metrics['counter_jumps'], metrics['counter_duplicates'])
-        self.time_plot.title_color = "#b43b3b" if metrics['crc_errors'] or metrics['interval_anomalies'] else "#172b49"
-        self.counter_plot.title_color = "#b43b3b" if metrics['counter_jumps'] or metrics['counter_duplicates'] else "#172b49"
+        self.time_plot.title_color = "#bd3d31" if metrics['crc_errors'] or metrics['interval_anomalies'] else "#191c23"
+        self.counter_plot.title_color = "#bd3d31" if metrics['counter_jumps'] or metrics['counter_duplicates'] else "#191c23"
         self.time_plot.reference_value = metrics['expected_ms']
         for panel in (self.time_plot, self.counter_plot):
             panel.time_range = self.time_range
@@ -2153,16 +2230,17 @@ class StatusPanel(PlotPanel):
 
     def __init__(self, canvas):
         PlotPanel.__init__(self, canvas, "IMU 故障位", "bit 8–15", [],
-                           colors=("#3b78aa",) * 8)
+                           colors=(ui.TEAL,) * 8)
         self.left_margin = 116
         self.navigation.horizontal_only = True
 
     def update(self, t, ys):
+        self._hide_readout()
         self._last_t, self._last_ys = t, ys
         if not self.render_enabled:
             return
         words = ys[0] if ys else []
-        left, top, width, height = self.left_margin, 54, self.w - self.left_margin - 18, self.h - 80
+        left, top, width, height = self.left_margin, 60, self.w - self.left_margin - 18, self.h - 89
         if width < 10 or height < 10:
             return
         t0, t1 = self.time_range or ((t[0], max(t[0] + .05, t[-1])) if t else (0., 10.))
@@ -2172,19 +2250,19 @@ class StatusPanel(PlotPanel):
         lane_height = height / 8.
         self.used_decor = set()
         d = self._decoration
-        d("title", "text", (16, 12), text="IMU 故障位", anchor="w",
-          fill="#172b49", font=("Microsoft YaHei", 11, "bold"))
+        d("title", "text", (17, 19), text="IMU 故障位", anchor="w", fill=ui.INK, font=ui.TITLE)
         byte = (words[-1] >> 8) & 255 if words else None
         text = ("StatusByte 0x%02X   1=异常 / 0=正常" % byte) if byte is not None else "StatusByte —   等待 IMU 数据"
-        d("legend", "text", (16, 35), text=text, anchor="w", fill="#536780", font=("Microsoft YaHei", 9))
+        d("legend", "text", (17, 41), text=text, anchor="w", fill=ui.MUTED, font=ui.SMALL)
         for row in range(8):
             bit = 8 + row
             y0 = top + row * lane_height
             label = "%s [B%d] %s" % (IMU_STATUS_FAULT_NAMES[row], bit,
                                      "—" if byte is None else str((words[-1] >> bit) & 1))
-            label_color = "#b43b3b" if byte is not None and byte & (1 << row) else "#44536b"
+            active = byte is not None and byte & (1 << row)
+            label_color = "#bd3d31" if active else "#515a69"
             d(("band", row), "rectangle", (left, y0, left + width, y0 + lane_height),
-              fill="#f1f5fa" if row % 2 == 0 else "#ffffff", outline="")
+              fill="#fff1ed" if active else ui.WASH if row % 2 == 0 else ui.PAPER, outline="")
             d(("bitlabel", row), "text", (left - 8, y0 + lane_height / 2), text=label, anchor="e",
               fill=label_color, font=("Consolas", 9 if lane_height >= 16 else 8 if lane_height >= 13 else 7))
             values = [(word >> bit) & 1 for word in words]
@@ -2200,20 +2278,20 @@ class StatusPanel(PlotPanel):
                                    y0 + lane_height * (.23 if value else .77)))
                 item = self._item(row, si)
                 self.c.coords(item, *coords)
-                self.c.itemconfigure(item, state="normal", width=1.5)
+                self.c.itemconfigure(item, state="normal", width=1.5, fill=ui.CORAL if active else ui.TEAL)
                 self.c.tag_raise(item)
             for (series, si), item in self.pool.items():
                 if series == row and si >= len(segments):
                     self.c.itemconfigure(item, state="hidden")
         step = self._nice_step(t1-t0, 5) if self.navigation.view else self._time_step(t1 - t0)
+        if self.time_axis and self.time_axis.mode == 'sow' and width*step/(t1-t0) < 90:
+            step = self._nice_step(t1-t0, max(1, int(width/90)))
         tick = math.ceil(t0 / step) * step
         index = 0
         while tick <= t1 + 1e-9:
             x = left + (tick - t0) * sx
             d(("xline", index), "line", (x, top, x, top + height), fill="#dde5ef")
-            d(("xlabel", index), "text", (x, top + height + 5),
-              text=self.time_axis.tick_text(tick, step) if self.time_axis else "%g s" % tick,
-              anchor="n", fill="#65758b", font=("Consolas", 9))
+            self._time_tick(index, x, top + height + 4, tick, step)
             tick += step
             index += 1
         for key, item in self.decor.items():
@@ -2225,10 +2303,7 @@ class StatusPanel(PlotPanel):
 
 # ---------------------------------------------------------------- 主界面
 class App(object):
-    BG = "#eef2f7"
-    INK = "#172b49"
-    MUTED = "#63748b"
-    COLORS = ("#d34c4c", "#20956b", "#3c70d6")
+    BG, INK, MUTED, COLORS = ui.BG, ui.INK, ui.MUTED, ui.AXES
 
     def __init__(self, root, cfg, replay=None, autostart=False, models=None, formats=None):
         import tkinter as tk
@@ -2263,60 +2338,31 @@ class App(object):
         root.title("RAWIMU Workbench · IMU 监测与状态分析")
         root.geometry("1600x960")
         root.minsize(1100, 720)
-        root.configure(bg=self.BG)
         root.protocol("WM_DELETE_WINDOW", self.on_close)
-        style = ttk.Style(root)
-        style.theme_use("clam")
-        style.configure("TButton", font=("Microsoft YaHei", 10), padding=(10, 5))
-        style.configure("TButton", background="#f4f6f9", bordercolor="#c4cedb")
-        style.configure("TCombobox", font=("Microsoft YaHei", 10), padding=3)
-        style.configure("Accent.TButton", background="#2563b9", foreground="white")
-        style.map("Accent.TButton", background=[("active", "#1d519a")])
-        style.configure("TProgressbar", background="#20956b", troughcolor="#e5ebf3")
-        style.configure("TLabel", background="white")
-        style.configure("TLabelframe", background="white", bordercolor="#cfd8e4")
-        style.configure("TLabelframe.Label", background="white", foreground=self.INK,
-                        font=("Microsoft YaHei", 10, "bold"))
-        style.configure("TNotebook", background=self.BG, borderwidth=0)
-        style.configure("TNotebook.Tab", background="#e6edf5", padding=(16, 6), font=("Microsoft YaHei", 10))
-        style.map("TNotebook.Tab", background=[("selected", "#ffffff")], foreground=[("selected", "#1b5b97")])
-
-        header = tk.Frame(root, bg=self.INK)
-        header.pack(fill="x")
-        tk.Label(header, text="RAWIMU WORKBENCH", bg=self.INK, fg="white",
-                 font=("Consolas", 16, "bold")).pack(side="left", padx=18, pady=7)
-        tk.Label(header, text="IMU 监测 / 姿态 / 状态分析", bg=self.INK, fg="#b9cbe4",
-                 font=("Microsoft YaHei", 11)).pack(side="left")
-        self.state_var = tk.StringVar(value="未连接")
-        self.source_badge = tk.Label(header, textvariable=self.state_var, bg="#34465f", fg="white",
-                                     font=("Microsoft YaHei", 10, "bold"), padx=16, pady=5)
-        self.source_badge.pack(side="right", padx=18)
-        self.device_info_var = tk.StringVar(master=root)
-        tk.Label(header, textvariable=self.device_info_var, bg=self.INK, fg='white',
-                 anchor='center', font=('Microsoft YaHei', 10)).pack(side='left', fill='x', expand=True)
-
-        tools = tk.Frame(root, bg="white", padx=14, pady=7)
-        tools.pack(fill="x", padx=12, pady=(10, 6))
+        ui.install(root)
+        layout.header(self)
+        tools = tk.Frame(root, bg="white", padx=18, pady=9)
+        tools.pack(fill="x")
         row = tk.Frame(tools, bg="white")
-        row.pack(fill="x", pady=(0, 5))
-        self._label(row, "数据源", bold=True)
+        row.pack(fill="x")
+        self.source_caption = self._label(row, "数据源", bold=True)
         self.source_var = tk.StringVar(master=root, value=next(
             (name for name, mode in NETWORK_MODES.items() if mode == cfg.get('source')), '串口'))
         self._last_source = self.source_var.get()
-        self.source_box = ttk.Combobox(row, textvariable=self.source_var, width=11,
+        self.source_box = ttk.Combobox(row, textvariable=self.source_var, width=10,
                                       state='readonly', values=('串口',) + tuple(NETWORK_MODES))
         self.source_box.pack(side='left', padx=(0, 8))
         self.source_box.bind('<<ComboboxSelected>>', self.on_source_changed)
         self.serial_controls = tk.Frame(row, bg='white')
         self.serial_controls.pack(side='left')
-        self._label(self.serial_controls, "串口")
         self.port_var = tk.StringVar(value=cfg["port"])
-        self.port_box = ttk.Combobox(self.serial_controls, textvariable=self.port_var, width=9,
+        self.port_box = ttk.Combobox(self.serial_controls, textvariable=self.port_var, width=8,
                                      postcommand=self.refresh_ports)
         self.port_box.pack(side="left", padx=(0, 4))
-        self.btn_ports = ttk.Button(self.serial_controls, text="刷新", width=5, command=self.refresh_ports)
+        self.btn_ports = ttk.Button(self.serial_controls, text=" 刷新", image=ui.icon(root,"reset",self.MUTED),
+                                    compound="left", style="Soft.TButton", command=self.refresh_ports)
         self.btn_ports.pack(side="left", padx=(0, 10))
-        self._label(self.serial_controls, "波特率")
+        self.baud_caption = self._label(self.serial_controls, "波特率")
         self.baud_var = tk.StringVar(value=str(cfg["baud"]))
         self.baud_box = ttk.Combobox(self.serial_controls, textvariable=self.baud_var, width=8,
                                      values=("921600", "460800", "230400", "115200"))
@@ -2330,153 +2376,68 @@ class App(object):
         self.network_port_var = tk.StringVar(master=root, value=str(cfg.get('network_port', 3001)))
         self.network_port_entry = ttk.Entry(self.network_controls, textvariable=self.network_port_var, width=6)
         self.network_port_entry.pack(side='left', padx=(0, 8))
-        self.btn_open = ttk.Button(row, text="连接串口", style="Accent.TButton", command=self.toggle_port)
-        self.btn_open.pack(side="left", padx=(0, 16))
-        self.btn_replay = ttk.Button(row, text="打开回放…", command=self.open_replay)
+        self.btn_open = ttk.Button(row, text="连接串口", style="Accent.TButton", image=ui.icon(root, "connect", "white"),
+                                   compound="left", command=self.toggle_port)
+        self.btn_open.pack(side="left")
+        layout.rule(row)
+        self.btn_replay = ttk.Button(row, text=" 打开回放", image=ui.icon(root, "folder"),
+                                     compound="left", command=self.open_replay)
         self.btn_replay.pack(side="left", padx=(0, 8))
-        self._label(row, "回放速度")
-        self.speed_var = tk.StringVar(value="%g" % cfg["replay_speed"])
+        self._label(row, "速度")
+        self.speed_var = tk.StringVar(value=("%g" % cfg["replay_speed"]) if cfg["replay_speed"] else "极速")
         self.speed_box = ttk.Combobox(row, textvariable=self.speed_var, width=5, state="readonly",
-                                      values=("0.25", "0.5", "1", "2", "4", "0"))
+                                      values=("0.25", "0.5", "1", "2", "4", "极速"))
         self.speed_box.pack(side="left", padx=(0, 5))
-        self._label(row, "倍  ·  0 = 极速")
-        self.btn_raw = ttk.Button(row, text="保存原始 DAT…", command=self.toggle_raw_record)
-        self.btn_raw.pack(side="left", padx=(12, 0))
-
-        row = tk.Frame(tools, bg="white")
-        row.pack(fill="x")
-        self._label(row, "姿态解算", bold=True)
-        self._label(row, "IMU")
-        self.imu_var = tk.StringVar(value=cfg.get("imu_model", ""))
-        self.imu_box = ttk.Combobox(row, textvariable=self.imu_var, width=9, state="readonly",
-                                    values=sorted(self.models))
-        self.imu_box.pack(side="left", padx=(0, 9))
-        self.imu_box.bind("<<ComboboxSelected>>", lambda e: self.on_imu())
-        self.mode_var = tk.StringVar(value=cfg["mode"])
-        for label, value in (("陀螺 + 重力", "complementary"), ("纯陀螺", "gyro")):
-            tk.Radiobutton(row, text=label, value=value, variable=self.mode_var, command=self.on_mode,
-                           bg="white", activebackground="white", font=("Microsoft YaHei", 10)).pack(side="left")
-        self._label(row, "修正 τ(s)")
-        self.tau_var = tk.StringVar(value="%.1f" % cfg["level_tau"])
-        self.tau_box = ttk.Combobox(row, textvariable=self.tau_var, width=4, state="readonly",
-                                    values=("0.5", "1.0", "2.0", "5.0"))
-        self.tau_box.pack(side="left", padx=(0, 10))
-        self.tau_box.bind("<<ComboboxSelected>>", lambda e: self.on_tau())
-        ttk.Button(row, text="姿态归零", command=self.on_reset).pack(side="left", padx=3)
-        ttk.Button(row, text="重新标定", command=self.on_recal).pack(side="left", padx=3)
-        self.btn_rec = ttk.Button(row, text="开始 CSV…", command=self.toggle_record)
-        self.btn_rec.pack(side="left", padx=(10, 3))
+        self.speed_caption = self._label(row, "倍")
+        self.speed_box.bind("<<ComboboxSelected>>", self._speed_caption)
+        self.btn_rec = ttk.Button(row, text="记录 CSV", image=ui.icon(root, "table", self.MUTED),
+                                  compound="left", command=self.toggle_record)
+        self.btn_rec.pack(side="right")
+        self.btn_raw = ttk.Button(row, text="原始 DAT", image=ui.icon(root, "record", ui.CORAL),
+                                  compound="left", command=self.toggle_raw_record)
+        self.btn_raw.pack(side="right", padx=7)
         from replay_timeline import ReplayTimeline
         self.replay_timeline = ReplayTimeline(tools, self)
         self.refresh_ports()
 
-        # Bottom status remains visible regardless of the drawing area's dimensions.
-        footer = tk.Frame(root, bg="white", padx=14, pady=8)
-        footer.pack(side="bottom", fill="x", padx=12, pady=(0, 10))
-        ttk.Button(footer, text="诊断详情", command=self.open_details).pack(side="right", padx=(12, 0))
-        self.metrics_var = tk.StringVar(value="采样率 —    温度 —    IMU 帧 0    CRC 错误 0")
-        tk.Label(footer, textvariable=self.metrics_var, bg="white", fg=self.INK,
-                 font=("Microsoft YaHei", 10), anchor="w").pack(fill="x")
-        calibration = tk.Frame(footer, bg="white")
-        calibration.pack(fill="x", pady=(5, 0))
-        self.cal_var = tk.StringVar(value="标定：等待数据")
-        tk.Label(calibration, textvariable=self.cal_var, bg="white", fg=self.MUTED,
-                 font=("Microsoft YaHei", 9)).pack(side="left")
-        self.cal_progress = ttk.Progressbar(calibration, maximum=100, length=110)
-        self.cal_progress.pack(side="left", padx=10)
-        self.record_var = tk.StringVar(value="记录：未开始")
-        self.record_label = tk.Label(calibration, textvariable=self.record_var, bg="white", fg=self.MUTED,
-                                     font=("Microsoft YaHei", 9), anchor="w")
-        self.record_label.pack(side="left", fill="x", expand=True)
-        self.message_var = tk.StringVar(value="选择串口并连接，或打开 .dat 文件回放。")
-        self.message_label = tk.Label(footer, textvariable=self.message_var, bg="white", fg=self.MUTED,
-                                      font=("Microsoft YaHei", 9), anchor="w", justify="left")
-        self.message_label.pack(fill="x", pady=(5, 0))
-        self.cursor_var = tk.StringVar(value="游标：在任意图表内移动鼠标，读取同步样本")
-        tk.Label(footer, textvariable=self.cursor_var, bg="white", fg="#315c86",
-                 font=("Consolas", 9), anchor="w").pack(fill="x", pady=(3, 0))
-        footer.bind("<Configure>", lambda e: self.message_label.configure(wraplength=max(100, e.width - 30)))
-
+        layout.footer(self)
         body = tk.Frame(root, bg=self.BG)
-        body.pack(fill="both", expand=True, padx=12, pady=(0, 8))
+        body.bind("<Configure>", lambda e: layout.fit_toolbar(self, e.width))
+        body.pack(fill="both", expand=True, padx=(14,10), pady=(12,8))
         self.main_split = ttk.Panedwindow(body, orient="horizontal")
         self.main_split.pack(fill="both", expand=True)
         self._layout_initialized = False
         self.main_split.bind("<Configure>", self._initial_layout)
-        left = tk.Frame(self.main_split, bg="white")
-        self.main_split.add(left, weight=1)
-        top = tk.Frame(left, bg="white")
-        top.pack(fill="x", padx=14, pady=(10, 4))
-        tk.Label(top, text="三维姿态 · F-22", bg="white", fg=self.INK,
-                 font=("Microsoft YaHei", 12, "bold")).pack(side="left")
-        ttk.Button(top, text="恢复视角", width=8, command=self.reset_view).pack(side="right")
-        cards = tk.Frame(left, bg="white")
-        cards.pack(fill="x", padx=10, pady=6)
-        from tkinter.font import Font
-        self._angle_font = Font(root=root, family="Consolas", size=19, weight="bold")
-        cards.bind("<Configure>", self.on_angles_resize)
-        self.angle_vars = [tk.StringVar(value="—") for _ in range(3)]
-        for k, label in enumerate(("横滚 Roll", "俯仰 Pitch", "航向 Yaw")):
-            cards.columnconfigure(k, weight=1, uniform="angle")
-            card = tk.Frame(cards, bg="#f4f7fb", padx=5, pady=8)
-            card.grid(row=0, column=k, sticky="ew", padx=3)
-            tk.Label(card, text=label, bg="#f4f7fb", fg=self.MUTED,
-                     font=("Microsoft YaHei", 10)).pack()
-            tk.Label(card, textvariable=self.angle_vars[k], bg="#f4f7fb", fg=self.COLORS[k],
-                     font=self._angle_font).pack(pady=(4, 0))
-            tk.Label(card, text="度 °", bg="#f4f7fb", fg=self.MUTED, font=("Microsoft YaHei", 9)).pack()
-        current = ttk.LabelFrame(left, text="最新样本 · IMU 字段", padding=(10, 5))
-        self.current_group = current
-        current.pack(fill="x", padx=12, pady=(6, 0))
-        self.status_word_var = tk.StringVar(value="—")
-        self.status_byte_var = tk.StringVar(value="—")
-        self.counter_var = tk.StringVar(value="—")
-        self.status_temp_var = tk.StringVar(value="—")
-        for k, (label, var) in enumerate((("Status (u32)", self.status_word_var),
-                                          ("StatusByte [15:8]", self.status_byte_var),
-                                          ("Counter [7:0]", self.counter_var),
-                                          ("Temperature", self.status_temp_var))):
-            ttk.Label(current, text=label, font=("Consolas", 10), foreground=self.MUTED).grid(row=k, column=0, sticky="w", pady=2)
-            ttk.Label(current, textvariable=var, font=("Consolas", 11, "bold"), foreground=self.INK).grid(row=k, column=1, sticky="e", padx=(10, 0))
-        current.columnconfigure(1, weight=1)
-        self.cv3d = tk.Canvas(left, bg="#edf3fb", width=1, height=1, highlightthickness=0)
-        self.cv3d.pack(fill="both", expand=True, padx=12, pady=(6, 0))
-        self.scene = Scene3D(self.cv3d, cfg)
-        tk.Label(left, text="机体坐标：X 前 · Y 右 · Z 下\n航向由陀螺积分，随时间可能漂移",
-                 bg="white", fg=self.MUTED, font=("Microsoft YaHei", 9), pady=8).pack(fill="x")
-
+        left = layout.attitude(self, self.main_split, Scene3D)
+        edit = ui.rounded(tk.Frame(left, bg="white"))
+        edit.pack(fill="x", pady=(9,0))
+        row = tk.Frame(edit, bg="white")
+        row.pack(fill="x", padx=12, pady=(9,6))
+        self._label(row, "IMU", bold=True)
+        self.imu_var = tk.StringVar(value=cfg.get("imu_model", ""))
+        self.imu_box = ttk.Combobox(row, textvariable=self.imu_var, width=7, state="readonly",
+                                    values=sorted(self.models))
+        self.imu_box.pack(side="left")
+        self.imu_box.bind("<<ComboboxSelected>>", lambda e: self.on_imu())
+        ttk.Button(row, text="重新标定", style="Soft.TButton", command=self.on_recal).pack(side="right")
+        ttk.Button(row, text="姿态归零", style="Soft.TButton", command=self.on_reset).pack(side="right", padx=5)
+        row = tk.Frame(edit, bg="white")
+        row.pack(fill="x", padx=12, pady=(0,9))
+        self.mode_var = tk.StringVar(value=cfg["mode"])
+        for label, value in (("陀螺 + 重力", "complementary"), ("纯陀螺", "gyro")):
+            ttk.Radiobutton(row, text=label, value=value, variable=self.mode_var,
+                            style="Mode.TRadiobutton", command=self.on_mode).pack(side="left", padx=(0,3))
+        self.tau_var = tk.StringVar(value="%.1f" % cfg["level_tau"])
+        self.tau_box = ttk.Combobox(row, textvariable=self.tau_var, width=4, state="readonly",
+                                    values=("0.5", "1.0", "2.0", "5.0"))
+        self.tau_box.pack(side="right")
+        self.tau_box.bind("<<ComboboxSelected>>", lambda e: self.on_tau())
+        tk.Label(row, text="修正 τ (s)", bg="white", fg=ui.MUTED, font=ui.SMALL).pack(side="right", padx=4)
         right = tk.Frame(self.main_split, bg=self.BG)
         self.main_split.add(right, weight=3)
-        viewbar = tk.Frame(right, bg=self.BG)
-        viewbar.pack(fill="x", padx=6, pady=(0, 5))
-        self._label(viewbar, "时间窗口", background=self.BG)
-        self.window_var = tk.StringVar(value="%g" % cfg["window_s"])
-        self.window_box = ttk.Combobox(viewbar, textvariable=self.window_var, width=4,
-                                       state="readonly", values=("10", "30", "60"))
-        self.window_box.pack(side="left")
-        self.window_box.bind("<<ComboboxSelected>>", lambda e: self.on_window())
-        self._label(viewbar, "秒", background=self.BG)
-        self.freeze_text = tk.StringVar(value="冻结显示")
-        ttk.Button(viewbar, textvariable=self.freeze_text, command=self.toggle_freeze).pack(side="left", padx=6)
-        ttk.Button(viewbar, text='清空数据', command=self.clear_data).pack(side='left', padx=(0, 6))
-        ttk.Button(viewbar, text="恢复布局", command=self.restore_layout).pack(side="left")
-        ttk.Button(viewbar, text="六轴独立分析…", command=self.open_axes_window).pack(side="left", padx=6)
-        ttk.Button(viewbar, text="静态性能分析…", command=self.open_performance_window).pack(side="left")
-        axisbar = tk.Frame(right, bg=self.BG)
-        axisbar.pack(fill='x', padx=8, pady=(0, 4))
-        self._label(axisbar, '横轴', background=self.BG)
-        axisbox = ttk.Combobox(axisbar, textvariable=self.time_axis_var, values=tuple(AXIS_MODES),
-                               state='readonly', width=18)
-        axisbox.pack(side='left', padx=(0, 8))
-        axisbox.bind('<<ComboboxSelected>>', self.on_axis_changed)
-        measurement_box = ttk.Combobox(axisbar, textvariable=self.measurement_var,
-                                      values=('原始物理量', '解算补偿量'), state='readonly', width=12)
-        measurement_box.pack(side='left', padx=(0, 8))
-        measurement_box.bind('<<ComboboxSelected>>', self.on_measurement_changed)
-        tk.Label(axisbar, text="冻结：滚轮缩放 · 拖动平移 · 双击恢复",
-                 bg=self.BG, fg=self.MUTED, anchor="w", font=("Microsoft YaHei", 9)).pack(side='left')
-        self.notebook = ttk.Notebook(right)
-        self.notebook.pack(fill="both", expand=True, padx=(6, 0))
+        self.viewbar = layout.analysis_controls(self, right, AXIS_MODES)
+        self.notebook = ttk.Notebook(right, style="Pages.TNotebook")
+        self.notebook.pack(fill="both", expand=True)
         overview = tk.Frame(self.notebook, bg=self.BG)
         status_page = tk.Frame(self.notebook, bg=self.BG)
         self.overview_page, self.status_page = overview, status_page
@@ -2491,7 +2452,7 @@ class App(object):
         from command_view import CommandView
         self.command_view = CommandView(self.command_page, self)
         self._gp_auto_selected_worker = None
-        self.notebook.bind("<<NotebookTabChanged>>", lambda e: self._mark_dirty())
+        self.notebook.bind("<<NotebookTabChanged>>", self._switch_page)
 
         def make_grid(parent):
             for k in range(2):
@@ -2499,9 +2460,8 @@ class App(object):
                 parent.rowconfigure(k, weight=1, uniform="plotrow")
             result = []
             for k in range(4):
-                canvas = tk.Canvas(parent, bg="white", width=100, height=100, highlightthickness=1,
-                                   highlightbackground="#cfd8e4")
-                canvas.grid(row=k // 2, column=k % 2, sticky="nsew", padx=3, pady=3)
+                canvas = ui.chart(parent)
+                canvas.grid(row=k // 2, column=k % 2, sticky="nsew", padx=4, pady=4)
                 result.append(canvas)
             return result
 
@@ -2516,11 +2476,11 @@ class App(object):
         self.p_integrity = IntegrityPanel(self.cv_integrity)
         raw_cv, self.cv_status, temp_cv, count_cv = make_grid(status_page)
         self.p_bits = StatusPanel(self.cv_status)
-        self.p_status_raw = PlotPanel(raw_cv, "原始 IMU_Status", "u32 / hex", ["Status"], colors=("#596bc2",), min_span=16.)
+        self.p_status_raw = PlotPanel(raw_cv, "原始 IMU_Status", "u32 / hex", ["Status"], colors=("#6956d7",), min_span=16.)
         self.p_status_raw.hex_digits, self.p_status_raw.stepped = 8, True
         self.p_temperature = PlotPanel(temp_cv, "温度 · bit 16–31 换算", "°C", ["Temperature"], colors=("#b47b24",), min_span=.2)
         self.p_temperature.left_margin = 100
-        self.p_counter = PlotPanel(count_cv, "采样计数器 · bit 0–7", "count", ["Counter"], colors=("#278b81",), ylim=(0, 255))
+        self.p_counter = PlotPanel(count_cv, "采样计数器 · bit 0–7", "count", ["Counter"], colors=("#008b76",), ylim=(0, 255))
         self.p_counter.stepped, self.p_counter.integer_values = True, True
         self._panels = ((self.cv_eul, self.p_eul), (self.cv_gyr, self.p_gyr),
                         (self.cv_acc, self.p_acc), (self.cv_integrity, self.p_integrity), (self.cv_status, self.p_bits),
@@ -2542,9 +2502,24 @@ class App(object):
         if autostart:
             self.start_replay(replay) if replay else self.toggle_port()
 
+    def _speed_caption(self, *args):
+        unit = '×' if getattr(self, '_narrow', False) else '倍'
+        self.speed_caption.configure(text='' if self.speed_var.get() == '极速' else unit)
+
+    def _switch_page(self, event=None):
+        index = self.notebook.index("current")
+        self.nav_index.set(index)
+        for k, (button, (_, name)) in enumerate(zip(self.nav_buttons, layout.PAGES)):
+            button.configure(image=ui.icon(self.root, name, ui.BLUE if k == index else ui.MUTED, 17))
+        if index == 3:
+            self.viewbar.pack_forget()
+        elif not self.viewbar.winfo_manager():
+            self.viewbar.pack(fill="x", padx=4, pady=(0,5), before=self.notebook)
+        self._mark_dirty()
+
     def _label(self, parent, text, bold=False, background="white"):
         label = self.tk.Label(parent, text=text, bg=background, fg=self.INK if bold else self.MUTED,
-                              font=("Microsoft YaHei", 10, "bold" if bold else "normal"))
+                              font=ui.BOLD if bold else ui.SMALL)
         label.pack(side="left", padx=(0, 8))
         return label
 
@@ -2586,7 +2561,7 @@ class App(object):
             self.btn_open.configure(text='连接串口' if serial else '连接网口' if source == 'TCP 客户端' else '开始监听')
 
     def _build_menu(self):
-        menu = self.tk.Menu(self.root)
+        menu = self.tk.Menu(self.menu_button, tearoff=False)
         file_menu = self.tk.Menu(menu, tearoff=False)
         file_menu.add_command(label="打开数据回放…", accelerator="Ctrl+O", command=self.open_replay)
         file_menu.add_command(label="CSV 开始 / 停止记录…", command=self.toggle_record)
@@ -2621,7 +2596,9 @@ class App(object):
         help_menu = self.tk.Menu(menu, tearoff=False)
         help_menu.add_command(label="F-22 模型来源与许可", command=self.show_model_info)
         menu.add_cascade(label="帮助", menu=help_menu)
-        self.root.configure(menu=menu)
+        self.menu_button.configure(menu=menu)
+        if sys.platform == "darwin":
+            self.root.configure(menu=menu)
         self.root.bind("<Control-o>", lambda e: self.open_replay())
         self.root.bind("<F6>", lambda e: self.toggle_freeze())
 
@@ -2630,7 +2607,7 @@ class App(object):
             return
         width = self.main_split.winfo_width()
         if width > 600:
-            self.main_split.sashpos(0, max(310, min(450, int(width * .29))))
+            self.main_split.sashpos(0, max(313, min(448, int(width * .275))))
         self._dirty = True
 
     def show_model_info(self):
@@ -2645,6 +2622,13 @@ class App(object):
         """PrintWindow alone cannot capture a hardware OpenGL child; read it back explicitly."""
         import ctypes
         from ctypes import wintypes
+        # Initial GL setup can outlast the screenshot timer. Lay out visible panels
+        # before rendering, then let Tk paint the current (or frozen) data.
+        self.root.update()
+        if self._closing:
+            return False
+        self._dirty = True
+        self.refresh()
         self.root.update_idletasks()
         frame = self.scene.gl_view
         overlay = frame.capture() if frame is not None and frame.context_created and not frame.failed else None
@@ -2688,9 +2672,15 @@ class App(object):
         self.frozen = not self.frozen
         if not self.frozen:
             self._reset_chart_navigation()
-        self.freeze_text.set("恢复实时显示" if self.frozen else "冻结显示")
+        self._sync_freeze_button()
         self._dirty = True
         self.refresh()
+
+    def _sync_freeze_button(self):
+        self.freeze_text.set("恢复显示" if self.frozen else "冻结显示")
+        self.btn_freeze.state(["selected" if self.frozen else "!selected"])
+        self.btn_freeze.configure(image=ui.icon(self.root, "play" if self.frozen else "pause",
+                                               ui.BLUE if self.frozen else self.INK))
 
     def _reset_chart_navigation(self):
         for _, panel in self._plot_panels() + self.gpimu_view.panels:
@@ -2726,7 +2716,8 @@ class App(object):
             self._after = self.root.after(max(10, int(1000 / max(1, self.cfg["refresh_hz"]))), self.tick)
 
     def _space_reset(self, event):
-        if event.widget.winfo_class() not in ("Entry", "TEntry", "TCombobox", "Text"):
+        if event.widget.winfo_class() not in ("Entry", "TEntry", "TCombobox", "Text",
+                                              "TButton", "TRadiobutton", "TCheckbutton", "TScale"):
             self.on_reset()
             return "break"
 
@@ -2753,7 +2744,7 @@ class App(object):
             self.performance_window.on_session_changed()
         self.frozen, self._display_data, self._status_view, self._cursor_time = False, None, None, None
         self._reset_chart_navigation()
-        self.freeze_text.set("冻结显示")
+        self._sync_freeze_button()
         self.cursor_var.set("游标：在任意图表内移动鼠标，读取同步样本")
         for _, panel in self._plot_panels():
             panel.cur = None
@@ -2803,7 +2794,9 @@ class App(object):
     def start_replay(self, path, speed=None, index=None, start_position=0., paused=False):
         self._pending_replay_seek = None
         try:
-            speed = float(self.speed_var.get()) if speed is None else float(speed)
+            if speed is None:
+                speed = self.speed_var.get()
+            speed = 0.0 if speed == '极速' else float(speed)
             if not math.isfinite(speed) or speed < 0:
                 raise ValueError()
         except ValueError:
@@ -2813,7 +2806,8 @@ class App(object):
         if self._new_session(replay=True):
             self.replay = path
             self.cfg["replay_speed"] = speed
-            self.speed_var.set("%g" % speed)
+            self.speed_var.set("%g" % speed if speed else "极速")
+            self._speed_caption()
             self.worker = ReplayWorker(self.sess, path, speed, index, start_position, paused)
             self.sess.state = "connecting"
             self.worker.start()
@@ -2883,7 +2877,7 @@ class App(object):
     def clear_data(self):
         self.sess.clear_data()
         self.frozen = False
-        self.freeze_text.set('冻结显示')
+        self._sync_freeze_button()
         self._display_data = self._status_view = self._cursor_time = None
         self._drawn, self._integrity_drawn, self._dirty = -1, None, True
         for _, panel in self._plot_panels():
@@ -3001,8 +2995,9 @@ class App(object):
         self.details_window = self.tk.Toplevel(self.root)
         self.details_window.title("RAWIMU · 诊断详情")
         self.details_window.geometry("660x520")
-        self.details_text = ScrolledText(self.details_window, font=("Consolas", 11), padx=15, pady=12,
-                                         bg="white", fg=self.INK, wrap="word")
+        ui.masthead(self.details_window, "诊断详情", "RAWIMU")
+        self.details_text = ScrolledText(self.details_window, font=(ui.MONO, -14), padx=20, pady=16,
+                                         bg=ui.WASH, fg=self.INK, wrap="word", relief="flat", spacing3=4)
         self.details_text.pack(fill="both", expand=True)
         self._details_last = None
         self.refresh()
@@ -3109,7 +3104,8 @@ class App(object):
                         and self.imu_var.get() != 'M22P'):
                     self.imu_var.set('M22P')
                     self._apply_selected_imu()
-        self.device_info_var.set('固件版本  %s     |     FactoryType  %s     |     IMUType  %s' % info)
+        self.device_info_var.set(('固件 %s   ·   型号 %s   ·   IMU %s' if getattr(self, '_narrow', False)
+                                  else '固件  %s    ·    FactoryType  %s    ·    IMUType  %s') % info)
         if self.performance_window is not None:
             self.performance_window.refresh_source()
         sess = self.sess
@@ -3129,46 +3125,58 @@ class App(object):
             stale = not last_wall or time.monotonic() - last_wall > 1.5
             label = "已连接 · 等待 IMU 数据" if stale else "实时接收中"
         elif state == "replay":
-            label = "回放中 · %g 倍" % self.cfg["replay_speed"]
+            label = ("回放中 · %g 倍" % self.cfg["replay_speed"]) if self.cfg["replay_speed"] else "极速回放"
         self.state_var.set(label)
-        color = "#b44747" if sess.error else "#20956b" if state in ("serial", "network", "replay") else "#51647e"
-        self.source_badge.configure(bg=color)
+        color = ui.CORAL if sess.error else ui.TEAL if state in ("serial", "network") else (
+            ui.BLUE if state in ("replay", "paused", "finished", "indexing", "seeking") else ui.MUTED)
+        self.source_badge.configure(fg=color, image=ui.icon(self.root, "dot", color, 14))
         idle_text = ('连接串口' if self.source_var.get() == '串口' else
                      '连接网口' if self.source_var.get() == 'TCP 客户端' else '开始监听')
-        self.btn_open.configure(text=("停止回放" if isinstance(self.worker, ReplayWorker) else "断开连接") if alive else idle_text,
-                                state="disabled" if state == "stopping" and alive else "normal")
-        for widget in (self.port_box, self.baud_box, self.btn_ports, self.btn_replay):
-            widget.configure(state="disabled" if alive else "normal")
-        self.source_box.configure(state='disabled' if alive else 'readonly')
-        for widget in (self.host_entry, self.network_port_entry):
-            widget.configure(state='disabled' if alive else 'normal')
-        self.speed_box.configure(state="disabled" if alive else "readonly")
-        self.btn_rec.configure(text="停止 CSV" if sess.recording else "开始 CSV…",
-                               state='normal' if sess.recording or self._csv_replay_ready() else 'disabled')
-        serial_active = self._live_ready(sess)
-        self.btn_raw.configure(text="停止 DAT" if sess.raw_recording else "保存原始 DAT…",
-                               state="normal" if sess.raw_recording or serial_active else "disabled")
+        open_text = ("停止回放" if isinstance(self.worker, ReplayWorker) else "断开连接") if alive else idle_text
+        can_dat, can_csv = self._live_ready(sess), self._csv_replay_ready()
+        controls = (alive, state, open_text, can_dat, can_csv, sess.recording, sess.raw_recording)
+        if controls != getattr(self, '_control_state', None):
+            self._control_state = controls
+            self.btn_open.configure(text=open_text, image=ui.icon(self.root, "stop" if alive else "connect", "white"),
+                                    state="disabled" if state == "stopping" and alive else "normal")
+            for widget in (self.port_box, self.baud_box, self.btn_ports, self.btn_replay,
+                           self.host_entry, self.network_port_entry):
+                widget.configure(state="disabled" if alive else "normal")
+            for widget in (self.source_box, self.speed_box):
+                widget.configure(state='disabled' if alive else 'readonly')
+            self.btn_rec.configure(text="停止 CSV" if sess.recording else "记录 CSV",
+                                   state='normal' if sess.recording or can_csv else 'disabled')
+            self.btn_raw.configure(text="停止 DAT" if sess.raw_recording else "原始 DAT",
+                                   state="normal" if sess.raw_recording or can_dat else "disabled")
         recording = ("CSV 记录中：" + os.path.basename(sess.csv_name)) if sess.recording else ("CSV 已保存" if sess.csv_name else "CSV 未开始")
         raw_status = ("DAT 记录中" if sess.raw_recording else "DAT 保存失败" if sess.raw_error else "DAT 已保存" if sess.raw_name else "DAT 未开始")
         if sess.raw_name:
             raw_status += "：%s (%d B)" % (sess.raw_name, sess.raw_bytes)
         self.record_var.set(recording + "  |  " + raw_status)
-        self.record_label.configure(fg="#b43b3b" if sess.raw_error else "#17805c" if sess.recording or sess.raw_recording else self.MUTED)
+        self.record_label.configure(fg="#bd3d31" if sess.raw_error else "#17805c" if sess.recording or sess.raw_recording else self.MUTED)
         message = sess.error or sess.raw_error or sess.record_error or sess.status or "选择串口 / TCP / UDP 数据源，或打开 .dat 文件回放。"
         if self.frozen:
             message = "[显示已冻结，采样 / 记录继续] " + message
-        self.current_group.configure(text="冻结样本 · IMU 字段" if self.frozen else "最新样本 · IMU 字段")
+        self.current_group.configure(text="冻结样本" if self.frozen else "最新样本")
         self.message_var.set(message)
-        self.message_label.configure(fg="#b43b3b" if sess.error or sess.raw_error or sess.record_error else self.MUTED)
+        self.message_label.configure(fg="#bd3d31" if sess.error or sess.raw_error or sess.record_error else self.MUTED)
         with sess.lock:
             att = copy.deepcopy(sess.att)
             count, temp, rate = sess.n_imu, sess.temp, sess.rate_hz
             mean_acc = sess.acc_norm_sum / max(1, sess.acc_norm_n)
             mean_dt = 1000 * sess.dt_sum / max(1, sess.dt_n)
         temp_text = "%.2f °C" % temp if math.isfinite(temp) else "—"
+        errors = sess.integrity_snapshot()['crc_errors']
+        readings = ("%.1f Hz" % rate if count else "—", "%.2f ms" % mean_dt if count else "—",
+                    temp_text if count else "—", "%.3f m/s²" % mean_acc if count else "—",
+                    format(count, ","), format(sess.gpimu.total, ","), format(errors, ","))
+        for widget, value in zip(self.readouts, readings):
+            if widget.cget("text") != value:
+                widget.configure(text=value)
+        self.readouts[-1].configure(fg=ui.CORAL if errors else ui.TEAL)
         self.metrics_var.set("采样率 %.1f Hz    间隔 %.2f ms    温度 %s    |a| %.3f m/s²    IMU 帧 %d    CRC 错误 %d"
                              % (rate, mean_dt, temp_text, mean_acc, count,
-                                sess.integrity_snapshot()['crc_errors']))
+                                errors))
         if sess.gpimu.total:
             self.metrics_var.set(self.metrics_var.get() + '    GPIMU 帧 %d' % sess.gpimu.total)
         need = max(10, int(round(self.cfg["bias_sec"] * self.cfg["freq"])))
@@ -3192,7 +3200,7 @@ class App(object):
         self._integrity_drawn = integrity_signature
         angles = [math.degrees(v) for v in (att.roll, att.pitch, att.yaw)]
         for var, value in zip(self.angle_vars, angles):
-            var.set("%+.2f" % value if t else "—")
+            var.set("%+.2f" % (value if abs(value) >= .005 else 0.) if t else "—")
         self.scene.update(quat_to_dcm(att.q), *angles,
                           text="X 前 / Y 右 / Z 下" if t else "等待数据 · 姿态示意")
         start = 0
@@ -3215,8 +3223,8 @@ class App(object):
         self.p_eul.update(times, [ch[0][start:], ch[1][start:], ch[2][start:], roll_a[start:], pitch_a[start:]])
         raw_view = self.measurement_var.get() == '原始物理量'
         display_channels = ch[:3] + [status_data[key] for key in ('gx','gy','gz','ax','ay','az')] if raw_view else ch
-        self.p_gyr.title = '角速度 · 原始物理量' if raw_view else '角速度 · 解算去零偏'
-        self.p_acc.title = '加速度 · 原始物理量' if raw_view else '加速度 · 解算标度'
+        self.p_gyr.title = '角速度' if raw_view else '角速度 · 解算去零偏'
+        self.p_acc.title = '加速度' if raw_view else '加速度 · 解算标度'
         self.p_gyr.update(times, [display_channels[k][start:] for k in (3, 4, 5)])
         self.p_acc.update(times, [display_channels[k][start:] for k in (6, 7, 8)])
         self.p_integrity.update(times, dict(integrity_data, time_interval_ms=status['time_interval_ms'],

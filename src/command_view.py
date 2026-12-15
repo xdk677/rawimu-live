@@ -1,6 +1,7 @@
 """Manual command console for the active acquisition connection."""
 from datetime import datetime, timezone, timedelta
 import tkinter as tk
+import workbench_theme as ui
 from tkinter import ttk, filedialog
 import weakref
 
@@ -21,28 +22,25 @@ class CommandView(object):
         self.rx_var = tk.StringVar(master=parent, value='文本应答（过滤 IMU）')
         self.status_var = tk.StringVar(master=parent, value='连接串口 / 网口后手动发送命令')
         self.connection_var = tk.StringVar(master=parent)
-        header = tk.Frame(parent, bg='white', padx=12, pady=8)
+        header = ui.rounded(tk.Frame(parent, bg='white', padx=16, pady=10))
         header.pack(fill='x')
-        tk.Label(header, text='命令发送 · 设备应答', bg='white', fg=app.INK,
-                 font=('Microsoft YaHei', 12, 'bold')).pack(anchor='w')
+        tk.Label(header, text='设备命令', bg='white', fg=app.INK, font=ui.TITLE).pack(side='left')
         tk.Label(header, textvariable=self.connection_var, bg='white', fg=app.MUTED,
-                 anchor='w', font=('Consolas', 10)).pack(fill='x', pady=(5, 0))
-        tk.Label(header, text='复用当前连接；文本按所选结束符发送，HEX 不追加结束符。写入成功后请查看设备应答。',
-                 bg='white', fg=app.MUTED, anchor='w', font=('Microsoft YaHei', 9)).pack(fill='x', pady=(4, 0))
+                 anchor='w', font=ui.SMALL).pack(side='left', padx=14, fill='x', expand=True)
 
         self.udp_row = tk.Frame(parent, bg='white', padx=12, pady=6)
         tk.Label(self.udp_row, text='UDP 目标', bg='white', fg=app.INK).pack(side='left')
         for caption, value in (('跟随已锁定发送端', 'peer'), ('指定目标', 'custom')):
-            tk.Radiobutton(self.udp_row, text=caption, variable=self.target_var, value=value,
-                           command=self.refresh, bg='white').pack(side='left', padx=4)
+            ttk.Radiobutton(self.udp_row, style='Mode.TRadiobutton', text=caption, variable=self.target_var, value=value,
+                           command=self.refresh).pack(side='left', padx=4)
         self.target_host = ttk.Entry(self.udp_row, textvariable=self.target_host_var, width=15)
         self.target_host.pack(side='left', padx=4)
         tk.Label(self.udp_row, text='端口', bg='white').pack(side='left')
         self.target_port = ttk.Entry(self.udp_row, textvariable=self.target_port_var, width=6)
         self.target_port.pack(side='left', padx=4)
 
-        self.input_frame = tk.Frame(parent, bg='white', padx=12, pady=8)
-        self.input_frame.pack(fill='x', pady=4)
+        self.input_frame = ui.rounded(tk.Frame(parent, bg='white', padx=16, pady=12))
+        self.input_frame.pack(fill='x', pady=(8,0))
         controls = tk.Frame(self.input_frame, bg='white')
         controls.pack(fill='x', pady=(0, 6))
         tk.Label(controls, text='命令格式', bg='white', fg=app.INK).pack(side='left', padx=(0, 6))
@@ -56,9 +54,11 @@ class CommandView(object):
         self.ending_box.pack(side='left')
         self.send_button = ttk.Button(controls, text='发送命令', style='Accent.TButton', command=self.send)
         self.send_button.pack(side='right')
-        tk.Label(controls, text='Ctrl + Enter', bg='white', fg=app.MUTED).pack(side='right', padx=8)
+        tk.Label(controls, text='HEX 不追加结束符    ·    Ctrl + Enter', bg='white', fg=app.MUTED).pack(side='right', padx=8)
         self.input = tk.Text(self.input_frame, height=4, font=('Consolas', 11), undo=True,
-                             relief='solid', borderwidth=1, wrap='word')
+                             relief='flat', borderwidth=0, wrap='word', bg=ui.WASH, fg=ui.INK,
+                             padx=12, pady=10, insertbackground=ui.BLUE, highlightthickness=1,
+                             highlightbackground=ui.EDGE, highlightcolor=ui.BLUE)
         self.input.pack(fill='x')
         self.input.bind('<Control-Return>', lambda e: (self.send(), 'break')[1])
         historybar = tk.Frame(self.input_frame, bg='white')
@@ -69,11 +69,11 @@ class CommandView(object):
         self.history_box.bind('<<ComboboxSelected>>', lambda e: self.load_history())
         ttk.Button(historybar, text='清空输入', command=lambda: self.input.delete('1.0', 'end')).pack(side='left', padx=6)
         tk.Label(parent, textvariable=self.status_var, anchor='w', bg=app.BG, fg=app.INK,
-                 font=('Microsoft YaHei', 9), padx=12, pady=5).pack(fill='x')
+                 font=ui.SMALL, padx=12, pady=5).pack(fill='x')
 
         logbar = tk.Frame(parent, bg='white', padx=12, pady=6)
         logbar.pack(fill='x')
-        tk.Label(logbar, text='发送 / 接收记录', bg='white', fg=app.INK).pack(side='left')
+        tk.Label(logbar, text='收发记录', font=ui.BOLD, bg='white', fg=app.INK).pack(side='left')
         rx = ttk.Combobox(logbar, textvariable=self.rx_var, state='readonly', width=24,
                           values=('文本应答（过滤 IMU）', 'HEX 预览（每包最多256B）', '暂停接收显示'))
         rx.pack(side='left', padx=12)
@@ -82,13 +82,13 @@ class CommandView(object):
         ttk.Button(logbar, text='清空记录', command=self.clear_log).pack(side='right', padx=6)
         logframe = tk.Frame(parent, bg=app.BG)
         logframe.pack(fill='both', expand=True, padx=6, pady=(0, 6))
-        self.log = tk.Text(logframe, state='disabled', bg='#14263f', fg='#d6e3f5',
-                           font=('Consolas', 10), relief='flat', wrap='word', height=8)
+        self.log = tk.Text(logframe, state='disabled', bg='#171a22', fg='#d9dfea', padx=15, pady=12, spacing3=3,
+                           font=(ui.MONO, -13), relief='flat', wrap='word', height=8)
         scrollbar = ttk.Scrollbar(logframe, command=self.log.yview)
         scrollbar.pack(side='right', fill='y')
         self.log.configure(yscrollcommand=scrollbar.set)
         self.log.pack(side='left', fill='both', expand=True)
-        for name, color in (('tx', '#78d5ad'), ('rx', '#a6cdfb'), ('rx_hex', '#a6cdfb'), ('error', '#ff9f9f')):
+        for name, color in (('tx', '#73e1bd'), ('rx', '#a6bfff'), ('rx_hex', '#a6bfff'), ('error', '#ff9f9f')):
             self.log.tag_configure(name, foreground=color)
         self.refresh()
 

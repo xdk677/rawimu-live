@@ -3,7 +3,7 @@ rem Build Windows exe (needs: pip install pyinstaller -r requirements.txt)
 setlocal
 cd /d "%~dp0" || exit /b 1
 if not defined PYTHON set "PYTHON=python"
-set "VERSION=2026.12.15"
+set "VERSION=2026.12.15-R2"
 rem Never let PyInstaller clean a prior installation or its Recordings.
 set "OUTPUT=dist\release"
 set /a BUILD_NUMBER=1 >nul
@@ -42,7 +42,7 @@ for %%F in (examples\imu_models.example.json examples\formats.example.json LICEN
 mkdir "%APP%\docs\images" || goto fail
 copy /y docs\protocol.md "%APP%\docs\" >nul || goto fail
 rem Only include documentation images referenced by the user guide.
-for %%F in (ui_python_status_overview ui_python_status_analysis ui_python_axis_analysis ui_python_gpimu_monitor ui_python_replay_timeline ui_python_performance_stats ui_python_performance_allan) do (
+for %%F in (ui_python_status_overview ui_python_status_analysis ui_python_axis_analysis ui_python_gpimu_monitor ui_python_replay_timeline ui_python_performance_stats ui_python_performance_allan ui_python_performance_smoothing ui_python_command_view) do (
     copy /y "docs\images\%%F.png" "%APP%\docs\images\" >nul || goto fail
 )
 "%PYTHON%" -m zipfile -c "%ZIP%" "%APP%" || goto fail
