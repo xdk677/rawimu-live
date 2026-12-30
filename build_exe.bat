@@ -3,7 +3,7 @@ rem Build Windows exe (needs: pip install pyinstaller -r requirements.txt)
 setlocal
 cd /d "%~dp0" || exit /b 1
 if not defined PYTHON set "PYTHON=python"
-set "VERSION=2026.12.15-R2"
+set "VERSION=2026.12.15-R3"
 rem Never let PyInstaller clean a prior installation or its Recordings.
 set "OUTPUT=dist\release"
 set /a BUILD_NUMBER=1 >nul

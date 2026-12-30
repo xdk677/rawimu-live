@@ -38,23 +38,23 @@
   },
   "RAWIMUSB": {
     "name": "RAWIMUSB",
-    "id": 270,
-    "header_len": 28,
+    "id": 325,
+    "header_len": 12,
     "body_len": 40,
     "week": {
       "off": 0,
-      "type": "u16"
-    },
-    "sow": {
-      "off": 2,
       "type": "u32"
     },
+    "sow": {
+      "off": 4,
+      "type": "f64"
+    },
     "status": {
-      "off": 6,
+      "off": 12,
       "type": "u32"
     },
     "acc": {
-      "off": 10,
+      "off": 16,
       "order": [
         "z",
         "y",
@@ -62,7 +62,7 @@
       ]
     },
     "gyr": {
-      "off": 22,
+      "off": 28,
       "order": [
         "z",
         "y",
@@ -70,7 +70,7 @@
       ]
     },
     "enabled": false,
-    "note": "示例：RAWIMUSB(0x010E)，偏移按手册核对后把 enabled 改成 true"
+    "note": "已内置 RAWIMUSB (0x0145)，无需启用此示例覆盖默认值"
   },
   "RAWIMUA_ASCII_EXAMPLE": {
     "name": "RAWIMUA_ASCII_EXAMPLE",

@@ -214,6 +214,8 @@ finishup();
             S.idCounts(id + 1) = S.idCounts(id + 1) + 1;   % 消息 ID 直方图（排错用）
             if hlen == 28 && id == 268 && len == 40          % 0x010C RAWIMU
                 handle_rawimu(buf(i+28 : i+27+40), 'RAWIMU');
+            elseif hlen == 12 && id == 325 && len == 40      % 0x0145 RAWIMUSB
+                handle_rawimu(buf(i+12 : i+11+40), 'RAWIMUSB');
             elseif hlen == 12 && id == 1462 && len == 40     % 0x05B6 RAWIMUSX
                 handle_rawimu(buf(i+12 : i+11+40), 'RAWIMUSX');
             elseif hlen == 28

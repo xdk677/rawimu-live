@@ -12,7 +12,7 @@ Python / Tkinter 界面，OpenGL 渲染带纹理的 F-22 三维模型，不依�
 
 - **串口实时**支持自选端口与波特率。无参数启动时自动连接 COM48，使用 921600 和 M22P 预设。加 `--no-autostart` 可手动连接。
 - **报文解析**：自动找 `AA 44 12/13` 同步头、长度字段、CRC32 校验（设备用的是“初值 0、末尾不取反”的非标准 CRC）
-- **IMU 报文**包括二进制 `RAWIMU (0x010C)`、`RAWIMUSX (0x05B6)` 和 ASCII `#RAWIMUA`、`#RAWIMUSB`、`#RAWIMUXA`、`$GPIMU`。
+- **IMU 报文**包括二进制 `RAWIMU (0x010C)`、`RAWIMUSB (0x0145)`、`RAWIMUSX (0x05B6)` 和 ASCII `#RAWIMUA`、`#RAWIMUSB`、`#RAWIMUXA`、`$GPIMU`。
 - **姿态解算**：陀螺四元数积分（主体）+ 可选重力慢修正（互补滤波，只修 roll/pitch，**永不修 yaw**）
 - **自动标定**：开机静止段自动估陀螺零偏、并把静止 |a| 归一到 9.80665
 - **快速对准**：开局静止 0.3 s 直接用重力定 roll/pitch（原来要 5~6 s 才收敛）；运动中也用自适应增益，误差大时临时加快
@@ -260,11 +260,11 @@ DAT 原样保存接收字节，不添加文件头，不重新编码报文，包�
 
 帧格式、字段偏移与量纲换算见 [docs/protocol.md](docs/protocol.md)。要点：
 
-**二进制（RAWIMU / RAWIMUSX）**
+**二进制（RAWIMU / RAWIMUSB / RAWIMUSX）**
 
 - 帧：`AA 44 12`(长头 28B) / `AA 44 13`(短头 12B) + 体 + 4B CRC
 - 体（40B）：`week | seconds_into_week(f64) | imu_status(u32) | Z/Y/X 加速度(i32×3) | Z/Y/X 角速度(i32×3)`
-- 定点：陀螺 **1 LSB = 1/65536 deg/s**，加计 **1 LSB = 0.5/65536 m/s²**（32 位定点、16 位小数）
+- RAWIMUSB 与 RAWIMU 共享 40 字节数据体，周号为 u32。RAWIMUSX 的前四字节为 IMU 信息、IMU 类型和 u16 周号。角速度与加速度按所选 IMU 型号换算。
 - `IMU_Status`：高 16 位温度，低 8 位采样计数，8–15 位状态字节
 
 **ASCII（#RAWIMUA / #RAWIMUSB）**
@@ -325,7 +325,7 @@ DAT 原样保存接收字节，不添加文件头，不重新编码报文，包�
 - 未识别报文：`--selftest --dump-unknown` 会打印 ID/头长/体长/前 56 字节 hex，ASCII 会列出未识别前缀，照着填即可
 
 内置型号有 `M1633 / M21 / M22 / M22P`。M21 使用 B240 换算系数，M22 使用 COM50 实机标定值，M22P 对应 SMI980。
-内置格式有 `RAWIMU`、`RAWIMUSX`（二进制）和 `RAWIMUA`、`RAWIMUSB`、`RAWIMUXA`、`GPIMU`（ASCII）。
+内置二进制格式有 RAWIMU、RAWIMUSB 和 RAWIMUSX。文本前缀 #RAWIMUSB 也可识别，统计中显示为 RAWIMUSB_ASCII。
 
 ## 验证
 
@@ -449,6 +449,10 @@ python src/rawimu_live.py --source udp --host 0.0.0.0 --network-port 3001 --time
 ```
 
 ## 命令发送视图
+
+可用 `examples/rawimus_100hz.dat` 离线验证。该样例将内置 `rawimu_test.dat` 的 2,000 条测量值重新封装为 ID 325 的短帧并重算 CRC，未使用现场数据。
+
+连接设备后，按 Ctrl+4，点击“填入 RAWIMUSB · 100 Hz”，核对目标后点击“发送命令”。预设使用 ASCII 和 CRLF，发送 `LOG RAWIMUSB ONTIME 0.010000 0.000000 NOHOLD`。若设备已在输出，只需连接即可识别。正常情况下时间间隔约 10 ms。DAT 回放无需发送命令。
 
 ![命令发送与接收记录（本机 UDP 回环演示）](docs/images/ui_python_command_view.png)
 

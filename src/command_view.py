@@ -67,6 +67,9 @@ class CommandView(object):
         self.history_box = ttk.Combobox(historybar, state='readonly', width=45)
         self.history_box.pack(side='left', fill='x', expand=True)
         self.history_box.bind('<<ComboboxSelected>>', lambda e: self.load_history())
+        self.rawimus_button = ttk.Button(historybar, text='填入 RAWIMUSB · 100 Hz',
+                                         command=self.fill_rawimus)
+        self.rawimus_button.pack(side='left', padx=(6, 0))
         ttk.Button(historybar, text='清空输入', command=lambda: self.input.delete('1.0', 'end')).pack(side='left', padx=6)
         tk.Label(parent, textvariable=self.status_var, anchor='w', bg=app.BG, fg=app.INK,
                  font=ui.SMALL, padx=12, pady=5).pack(fill='x')
@@ -101,6 +104,14 @@ class CommandView(object):
             return worker.peer
         _, host, port = validate_endpoint('tcp_client', self.target_host_var.get(), self.target_port_var.get())
         return host, port
+
+    def fill_rawimus(self):
+        self.mode_var.set('文本 ASCII')
+        self.ending_var.set('CRLF')
+        self.input.delete('1.0', 'end')
+        self.input.insert('1.0', 'LOG RAWIMUSB ONTIME 0.010000 0.000000 NOHOLD')
+        self.refresh()
+        self.status_var.set('已填入 RAWIMUSB 100 Hz 命令，确认目标后点击发送命令')
 
     def send(self):
         worker = self.app.worker

@@ -1,4 +1,4 @@
-# RAWIMU / RAWIMUSX 帧格式（实测确认）
+# RAWIMU / RAWIMUSB / RAWIMUSX 帧格式
 
 ## GPIMU32 辅助语句
 
@@ -42,7 +42,7 @@ GPIMU32 使用独立的型号参数和轴定义。M22P 的类型字段 `1E` 对�
 |---|---|---|---|
 | 0 | 3 | Sync | `AA 44 12` |
 | 3 | 1 | header_len | 28 |
-| 4 | 2 | msg_id | `0x010C`=RAWIMU，`0x05B6`=RAWIMUSX |
+| 4 | 2 | msg_id | `0x010C`=RAWIMU |
 | 6 | 1 | type | — |
 | 7 | 1 | port | — |
 | 8 | 2 | body_len | 40 |
@@ -59,7 +59,10 @@ GPIMU32 使用独立的型号参数和轴定义。M22P 的类型字段 `1E` 对�
 
 ## 2. 数据体（40 B）
 
-### RAWIMU（0x010C，长头）
+### RAWIMU（0x010C，长头）和 RAWIMUSB（0x0145，短头）
+
+`LOG RAWIMUSB ONTIME 0.010000 0.000000 NOHOLD` 请求 100 Hz 二进制输出。
+[RAWIMUS](https://docs.novatel.com/OEM7/Content/SPAN_Logs/RAWIMUS.htm) 的消息 ID 为 325。标准帧以 `AA 44 13 28 45 01` 开头，12 字节短头、40 字节数据体和 4 字节 CRC 共 56 字节。数据体的周号占 4 字节，与下方 RAWIMUSX 的布局不同。
 
 | 偏移 | 类型 | 字段 |
 |---|---|---|

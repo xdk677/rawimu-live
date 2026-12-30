@@ -87,6 +87,21 @@ class CommandViewTests(unittest.TestCase):
         self.assertIsNone(view.send())
         self.app.worker = None
 
+    def test_rawimus_preset_waits_for_send_then_uses_ascii_crlf(self):
+        view = self.udp()
+        with socket.socket(type=socket.SOCK_DGRAM) as peer:
+            peer.bind(('127.0.0.1', 0))
+            peer.settimeout(2)
+            view.target_var.set('custom')
+            view.target_host_var.set('127.0.0.1')
+            view.target_port_var.set(str(peer.getsockname()[1]))
+            view.mode_var.set('HEX 字节')
+            view.ending_var.set('LF')
+            view.rawimus_button.invoke()
+            self.assertEqual(view.history, [])
+            self.assertIsNotNone(view.send())
+            self.assertEqual(peer.recvfrom(100)[0], b'LOG RAWIMUSB ONTIME 0.010000 0.000000 NOHOLD\r\n')
+
     def test_udp_text_hex_history_and_device_response(self):
         view = self.udp()
         with socket.socket(type=socket.SOCK_DGRAM) as peer:

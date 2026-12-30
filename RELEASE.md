@@ -1,8 +1,10 @@
-# RAWIMU Workbench 2026.12.15-R2 · Windows x64
+# RAWIMU Workbench 2026.12.15-R3 · Windows x64
+
+支持 RAWIMUSB 二进制短帧实时显示、录制与回放。连接后按 Ctrl+4，点击“填入 RAWIMUSB · 100 Hz”，确认目标后点击“发送命令”。预设使用 ASCII 和 CRLF，发送 `LOG RAWIMUSB ONTIME 0.010000 0.000000 NOHOLD`。设备已输出时无需再次下发。
 
 ## 启动与连接
 
-完整解压 `RawImuLive_2026.12.15-R2_Windows.zip`，保留 `RawImuLive` 文件夹内的 DLL、模型和配置模板。目标电脑无需安装 Python。
+完整解压 `RawImuLive_2026.12.15-R3_Windows.zip`，保留 `RawImuLive` 文件夹内的 DLL、模型和配置模板。目标电脑无需安装 Python。
 
 - 双击 `RawImuLive.exe` 自动连接 **COM48 / 921600 / M22P**。连接后程序依次查询 `log version`、`SETBOARDINFO`、`setinstype`，在顶部显示设备信息。
 - 如需先选择端口、设备型号或网口模式，在程序目录运行 `.\RawImuLive.exe --no-autostart`。支持串口、TCP 客户端、TCP 服务端和 UDP 接收。
@@ -41,7 +43,7 @@
 ```powershell
 python -m pip install -r requirements.txt pyinstaller pywinauto
 .\build_exe.bat
-python tests\run_all.py --package .\dist\release\RawImuLive_2026.12.15-R2_Windows.zip
+python tests\run_all.py --package .\dist\release\RawImuLive_2026.12.15-R3_Windows.zip
 ```
 
 首次构建生成 `dist\release\RawImuLive\RawImuLive.exe` 和同级发布目录下的 ZIP。已有目录会保留，后续构建依次使用 `release_2`、`release_3` 等。验收时用脚本输出的实际 ZIP 路径。可选的 `build_exe.bat onefile` 额外生成单文件版，需要目标电脑允许写入临时目录，交付 ZIP 仅包含目录版。

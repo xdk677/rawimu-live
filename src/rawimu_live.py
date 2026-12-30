@@ -4,7 +4,7 @@ RAWIMU / RAWIMUSX 串口实时姿态显示（Python + Tkinter，可打包成 exe
 
 与 MATLAB 版 rawimu_live.m 功能对应：
   · 串口/文件回放收帧，同步头 + CRC 校验
-  · 解 RAWIMU(0x010C) 与 RAWIMUSX(0x05B6)，换算物理量
+  · 解 RAWIMU(0x010C)、RAWIMUSB(0x0145) 与 RAWIMUSX(0x05B6)，换算物理量
   · 陀螺四元数积分出姿态（重力只做 roll/pitch 慢修正，永不修 yaw）
   · 三维姿态场景（飞机 + 罗盘台 + 航向指针 + 影子）+ 曲线 + 状态面板
   · 开机静止段自动估零偏、自动标定加计标度
@@ -194,6 +194,7 @@ def crc32_raw(data):
 
 # ---------------------------------------------------------------- 帧解析
 RAWIMU_ID = 0x010C
+RAWIMUS_ID = 0x0145
 RAWIMUSX_ID = 0x05B6
 
 
@@ -299,8 +300,10 @@ class FrameParser(object):
             self.n_frame += 1
             self.id_counts[msg_id] = self.id_counts.get(msg_id, 0) + 1
             if spec is not None and ln == spec["body_len"] and hlen == spec["header_len"]:
-                self.frame_header_time = ((struct.unpack_from('<H', buf, i+14)[0],
-                                           struct.unpack_from('<I', buf, i+16)[0]/1000.) if hlen == 28 else None)
+                self.frame_header_time = None
+                if hlen == 28 or msg_id == RAWIMUS_ID:
+                    week, ms = struct.unpack_from('<HI', buf, i + (14 if hlen == 28 else 6))
+                    self.frame_header_time = (week, ms / 1000.)
                 name = spec["name"]
                 self.fmt_counts[name] = self.fmt_counts.get(name, 0) + 1
                 self.frame_end = self.n_bytes - n + i + total
@@ -543,14 +546,18 @@ FORMAT_SPECS = {
         "gyr": {"idx": [6, 7, 8], "order": ["z", "y", "x"]},
         "note": "ASCII RAWIMUA：week,sec,status,az,ay,ax,gz,gy,gx（分号后）",
     },
-    "RAWIMUSB": {
-        "name": "RAWIMUSB", "kind": "ascii", "prefix": "#RAWIMUSB",
+    "RAWIMUSB_ASCII": {
+        "name": "RAWIMUSB_ASCII", "kind": "ascii", "prefix": "#RAWIMUSB",
         "week": {"idx": 0}, "sow": {"idx": 1}, "status": {"idx": 2},
         "acc": {"idx": [3, 4, 5], "order": ["z", "y", "x"]},
         "gyr": {"idx": [6, 7, 8], "order": ["z", "y", "x"]},
         "note": "ASCII RAWIMUSB：字段顺序同 RAWIMUA（按手册核对）",
     },
 }
+
+# RAWIMUS uses RAWIMU's entire 40-byte body, including the uint32 GPS week.
+FORMAT_SPECS["RAWIMUSB"] = dict(FORMAT_SPECS["RAWIMU"], name="RAWIMUSB",
+                               id=RAWIMUS_ID, header_len=12, note="RAWIMUS 短头二进制，56 B")
 
 FORMATS_TEMPLATE = {
     "_说明": "新增 IMU 报文格式：复制一组，改 id / header_len / body_len / 偏移即可，不用改代码。"
@@ -567,16 +574,7 @@ FORMATS_TEMPLATE = {
         "enabled": False,
         "note": "示例：RAWIMUA(0x010D)，偏移按手册核对后把 enabled 改成 true"
     },
-    "RAWIMUSB": {
-        "name": "RAWIMUSB", "id": 270, "header_len": 28, "body_len": 40,
-        "week": {"off": 0, "type": "u16"},
-        "sow": {"off": 2, "type": "u32"},
-        "status": {"off": 6, "type": "u32"},
-        "acc": {"off": 10, "order": ["z", "y", "x"]},
-        "gyr": {"off": 22, "order": ["z", "y", "x"]},
-        "enabled": False,
-        "note": "示例：RAWIMUSB(0x010E)，偏移按手册核对后把 enabled 改成 true"
-    }
+    "RAWIMUSB": dict(FORMAT_SPECS["RAWIMUSB"], enabled=False)
 }
 
 
