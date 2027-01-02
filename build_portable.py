@@ -1,0 +1,10 @@
+"""Reproduce this Windows x64 folder build from a fresh checkout."""
+from pathlib import Path
+import os,sys,subprocess
+os.chdir(Path(__file__).resolve().parent)
+if os.name!="nt":raise SystemExit("Use Windows x64 with Python 3.12")
+target=Path("dist")/'RawImuLive'
+if target.exists():raise SystemExit("Move the previous dist folder before rebuilding")
+subprocess.run([sys.executable]+['-m', 'PyInstaller', '--log-level', 'WARN', '--noupx', '--noconfirm', '--onedir', '--name', 'RawImuLive', '--specpath', '.', '--exclude-module', 'scipy', '--exclude-module', 'pytest', '--exclude-module', 'matplotlib', '--exclude-module', 'setuptools.tests', '--windowed', '--exclude-module', 'PyQt5', '--add-data', 'assets;assets', '--hidden-import', 'pyopengltk.win32', '--hidden-import', 'OpenGL.platform.win32', 'src/rawimu_live.py'],check=True)
+subprocess.run([str(target/'RawImuLive.exe')]+['--help'],check=True,timeout=90,env=dict(os.environ,QT_QPA_PLATFORM="offscreen"))
+print("Build and startup check passed",target)
